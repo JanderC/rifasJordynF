@@ -2169,6 +2169,146 @@ function ModalNumeros({ rifa, onClose, user }) {
 }
 
 /* ════════════════════════════════════════════════════════════
+   MODAL — Enviar el resultado (ganadores) a los vendedores
+   Foto + descripción + selección de a quién mandar (por ciudad)
+════════════════════════════════════════════════════════════ */
+function ModalResultado({ rifa, onClose }) {
+  const refFoto = useRef();
+  const [imagen, setImagen] = useState('');
+  const [subiendo, setSubiendo] = useState(false);
+  const [mensaje, setMensaje] = useState('');
+  const [stats, setStats] = useState(null);
+  const [sel, setSel] = useState(null);          // null = todas · Set de claves de ciudad ('' = sin ciudad)
+  const [enviando, setEnviando] = useState(false);
+
+  useEffect(() => {
+    API.get(`/rifas/${rifa.id}/vendedores-config`).then((r) => setStats(r.data)).catch(() => setStats(null));
+  }, [rifa.id]);
+
+  const ciudades = stats?.ubicaciones_detalle || [];
+  const claveDe = (c) => c.ubicacion || '';
+  const etiquetaDe = (c) => c.ubicacion || 'Sin ciudad';
+  const todas = sel === null;
+  const marcada = (c) => todas || sel.has(claveDe(c));
+  const alternar = (c) => {
+    const k = claveDe(c);
+    const base = todas ? new Set(ciudades.map(claveDe)) : new Set(sel);
+    if (base.has(k)) base.delete(k); else base.add(k);
+    setSel(base.size === ciudades.length ? null : base);   // todas marcadas = "todas"
+  };
+
+  const seleccionadas = todas ? ciudades : ciudades.filter((c) => sel.has(claveDe(c)));
+  const totalRecibe = seleccionadas.reduce((s, c) => s + c.con_telefono, 0);
+  const sinTelefono = seleccionadas.reduce((s, c) => s + (c.total - c.con_telefono), 0);
+
+  const subirFoto = async (archivo) => {
+    if (!archivo) return;
+    if (!archivo.type.startsWith('image/')) { toast.error('El archivo debe ser una imagen'); return; }
+    if (archivo.size > 8 * 1024 * 1024) { toast.error('La imagen pesa más de 8MB'); return; }
+    const fd = new FormData(); fd.append('imagen', archivo);
+    setSubiendo(true);
+    try { const r = await API.post('/upload/decoracion', fd); setImagen(r.data.url); }
+    catch (e) { toast.error(e.response?.data?.error || 'No se pudo subir la imagen'); }
+    finally { setSubiendo(false); if (refFoto.current) refFoto.current.value = ''; }
+  };
+
+  const enviar = async () => {
+    if (!imagen && !mensaje.trim()) { toast.error('Carga la foto del resultado o escribe un mensaje'); return; }
+    if (!todas && (!sel || sel.size === 0)) { toast.error('Selecciona al menos una ciudad'); return; }
+    if (stats && !stats.conectado) { toast.error('WhatsApp no está conectado.'); return; }
+    if (!window.confirm(`¿Enviar el resultado a ${totalRecibe} vendedor${totalRecibe === 1 ? '' : 'es'}? Sale de a poco para no saturar WhatsApp.`)) return;
+    setEnviando(true);
+    try {
+      const body = { mensaje: mensaje.trim(), imagen: imagen || null };
+      if (!todas) body.ubicaciones = [...sel];
+      const r = await API.post(`/rifas/${rifa.id}/vendedores-config/difundir`, body);
+      toast.success(`📣 En cola para ${r.data.enviados} vendedor${r.data.enviados === 1 ? '' : 'es'}${r.data.sin_telefono ? ` · ${r.data.sin_telefono} sin teléfono` : ''}`);
+      onClose();
+    } catch (e) { toast.error(e.response?.data?.error || 'No se pudo enviar'); }
+    finally { setEnviando(false); }
+  };
+
+  const chip = (on) => ({ border: `1.5px solid ${on ? 'var(--jordyn-primary)' : 'var(--jordyn-border2)'}`, background: on ? 'var(--jordyn-primary)' : '#fff', color: on ? '#fff' : 'var(--jordyn-text)', borderRadius: 999, padding: '5px 12px', fontSize: '.76rem', fontWeight: 700, cursor: 'pointer' });
+
+  return (
+    <div onClick={(e) => e.target === e.currentTarget && !enviando && onClose()}
+      style={{ position: 'fixed', inset: 0, zIndex: 10600, background: 'rgba(8,22,22,0.78)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}>
+      <div style={{ width: '100%', maxWidth: 520, maxHeight: '92vh', overflowY: 'auto', background: 'var(--jordyn-surface)', border: '1px solid var(--jordyn-border)', borderRadius: 18, boxShadow: '0 32px 80px rgba(10,191,188,0.22)' }}>
+
+        {/* Header */}
+        <div style={{ background: 'linear-gradient(135deg,#0a7f7d,#0abfbc)', padding: '1rem 1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0 }}>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: '1rem', color: '#fff', display: 'flex', alignItems: 'center', gap: 8 }}><i className="bi bi-trophy-fill"></i>Enviar resultado a los vendedores</div>
+            <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.8)', marginTop: 2 }}>{rifa.nombre}</div>
+          </div>
+          <button onClick={onClose} disabled={enviando} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: '#fff', borderRadius: 8, padding: '6px 12px', cursor: 'pointer', fontSize: '0.95rem' }}><i className="bi bi-x-lg"></i></button>
+        </div>
+
+        {/* Body */}
+        <div style={{ padding: '1.25rem 1.5rem' }}>
+
+          {/* Foto */}
+          <label className="jd-label">FOTO DEL RESULTADO</label>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', marginBottom: 14 }}>
+            <button type="button" onClick={() => refFoto.current?.click()} disabled={subiendo} aria-label="Cargar la foto del resultado"
+              style={{ width: 120, aspectRatio: '4 / 5', borderRadius: 12, overflow: 'hidden', padding: 0, cursor: 'pointer', background: '#fff', border: `1.5px ${imagen ? 'solid' : 'dashed'} var(--jordyn-border2)`, color: 'var(--jordyn-primary)', fontSize: '1.4rem', flexShrink: 0 }}>
+              {subiendo ? <span className="jd-spinner" style={{ width: 18, height: 18, borderWidth: 2 }}></span>
+                : imagen ? <img src={imagen} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <i className="bi bi-image"></i>}
+            </button>
+            <div style={{ fontSize: '.72rem', color: 'var(--jordyn-muted)', lineHeight: 1.5, flex: 1 }}>
+              Toca el recuadro para cargar la imagen del resultado oficial (la del ganador). Esa misma imagen se le envía a los vendedores que elijas abajo.
+              {imagen && <div style={{ marginTop: 6 }}><button type="button" onClick={() => setImagen('')} style={{ border: 'none', background: 'none', padding: 0, color: '#c0392b', cursor: 'pointer', fontWeight: 700, fontSize: '.72rem' }}>Quitar imagen</button></div>}
+            </div>
+            <input ref={refFoto} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => subirFoto(e.target.files?.[0])} />
+          </div>
+
+          {/* Descripción */}
+          <label className="jd-label">DESCRIPCIÓN / MENSAJE</label>
+          <textarea className="jd-input" rows={3} maxLength={900} value={mensaje} onChange={(e) => setMensaje(e.target.value)} placeholder="Ej: ¡Este es el resultado oficial de la Lotería del Táchira! Gracias por su venta 🙌" />
+          <div style={{ fontSize: '.66rem', color: 'var(--jordyn-muted)', margin: '4px 0 14px' }}>Opcional. Puedes usar las palabras automáticas como {'{nombre}'}.</div>
+
+          {/* A quién mandar */}
+          <label className="jd-label">¿A QUIÉN SE LO MANDO?</label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+            <button type="button" onClick={() => setSel(null)} style={chip(todas)}>
+              <i className="bi bi-people-fill me-1"></i>Todos los vendedores
+            </button>
+            {ciudades.map((c) => (
+              <button type="button" key={claveDe(c)} onClick={() => alternar(c)} style={chip(!todas && marcada(c))}>
+                {etiquetaDe(c)} <span style={{ opacity: .7, fontWeight: 600 }}>({c.con_telefono})</span>
+              </button>
+            ))}
+          </div>
+          {!stats && <div style={{ fontSize: '.7rem', color: 'var(--jordyn-muted)' }}>Cargando vendedores…</div>}
+          {stats && !ciudades.length && <div style={{ fontSize: '.7rem', color: '#a07000' }}>Esta rifa aún no tiene vendedores con números.</div>}
+
+          {/* Resumen */}
+          {stats && (
+            <div style={{ fontSize: '.74rem', lineHeight: 1.5, marginTop: 8, color: 'var(--jordyn-muted)' }}>
+              Le llegaría a <b style={{ color: 'var(--jordyn-text)' }}>{totalRecibe}</b> vendedor{totalRecibe === 1 ? '' : 'es'}{todas ? '' : ` de ${seleccionadas.length} ciudad${seleccionadas.length === 1 ? '' : 'es'}`}.
+              {sinTelefono > 0 && <span style={{ color: '#a07000', fontWeight: 700 }}> {sinTelefono} sin teléfono no {sinTelefono === 1 ? 'lo recibe' : 'lo reciben'}.</span>}
+              {!stats.conectado && <div style={{ color: '#c0392b', fontWeight: 700 }}>WhatsApp no está conectado: mientras tanto no sale nada.</div>}
+            </div>
+          )}
+
+          <div style={{ marginTop: 12, fontSize: '.7rem' }}>
+            <a href={`/resultados?rifa=${rifa.id}`} style={{ color: 'var(--jordyn-primary-d)', fontWeight: 700, textDecoration: 'none' }}><i className="bi bi-box-arrow-up-right me-1"></i>Publicarlo en la página del cliente o enviarlo al grupo</a>
+          </div>
+
+          {/* Acciones */}
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
+            <button type="button" onClick={onClose} disabled={enviando} className="btn-jordyn-outline" style={{ padding: '8px 16px', fontSize: '.82rem' }}>Cancelar</button>
+            <button type="button" onClick={enviar} disabled={enviando || subiendo || (!imagen && !mensaje.trim()) || totalRecibe === 0} className="btn-jordyn" style={{ padding: '8px 18px', fontSize: '.82rem' }}>
+              {enviando ? <span className="jd-spinner" style={{ width: 14, height: 14, borderWidth: 2 }}></span> : <><i className="bi bi-send-fill me-1"></i>Enviar</>}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════
    PÁGINA PRINCIPAL — GestionRifas
 ════════════════════════════════════════════════════════════ */
 /* ════════════════════════════════════════════════════════════
@@ -3052,6 +3192,7 @@ export default function GestionRifas() {
   const [showArchivadas,  setShowArchivadas]  = useState(false);
   const [modalNums,       setModalNums]       = useState(null);
   const [modalCompartir,  setModalCompartir]  = useState(null);   // rifa: números por vendedor para compartir/imprimir
+  const [modalResultado,  setModalResultado]  = useState(null);   // rifa: enviar el resultado (ganadores) a los vendedores
   const [confirmDelete,   setConfirmDelete]   = useState(null);
   const [deletingRifa,    setDeletingRifa]    = useState(false);
   const choquesVendedores = useRef(0);   // envíos a vendedores a la misma hora que otro (lo cuenta ConfigVendedoresRifa)
@@ -3709,7 +3850,7 @@ export default function GestionRifas() {
               <button onClick={() => setModalNums(r)} style={{ background: 'rgba(124,58,237,0.08)', border: '1.5px solid rgba(124,58,237,0.3)', color: '#7c3aed', borderRadius: 8, padding: '4px 10px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}><i className="bi bi-ticket-perforated-fill"></i> Administración de tickets</button>
               <button onClick={() => setModalCompartir(r)} title="Compartir o imprimir los números de cada vendedor" style={{ background: 'rgba(37,211,102,0.08)', border: '1.5px solid rgba(37,211,102,0.4)', color: '#128c7e', borderRadius: 8, padding: '4px 10px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}><i className="bi bi-share-fill"></i>Números por vendedor</button>
               <a href={`/imprimir-boletos?rifa=${r.id}`} style={{ background: 'rgba(240,165,0,0.08)', border: '1.5px solid rgba(240,165,0,0.3)', color: 'var(--jordyn-gold)', borderRadius: 8, padding: '4px 10px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}><i className="bi bi-ticket-perforated"></i> Boleto</a>
-              <a href={`/resultados?rifa=${r.id}`} title="Cargar o enviar el resultado de esta rifa" style={{ background: 'rgba(10,191,188,0.08)', border: '1.5px solid rgba(10,191,188,0.4)', color: 'var(--jordyn-primary-d)', borderRadius: 8, padding: '4px 10px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}><i className="bi bi-trophy-fill"></i> Resultado</a>
+              <button onClick={() => setModalResultado(r)} title="Cargar la foto del resultado y enviarla a los vendedores que elijas" style={{ background: 'rgba(10,191,188,0.08)', border: '1.5px solid rgba(10,191,188,0.4)', color: 'var(--jordyn-primary-d)', borderRadius: 8, padding: '4px 10px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}><i className="bi bi-trophy-fill"></i> Resultado</button>
               <button onClick={() => abrirNotificaciones(r)} title="Mensajes y avisos a los vendedores de esta rifa" style={{ background: 'rgba(37,99,235,0.08)', border: '1.5px solid rgba(37,99,235,0.35)', color: '#2563eb', borderRadius: 8, padding: '4px 10px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}><i className="bi bi-bell-fill"></i> Notificaciones</button>
               {r.activa && (
                 <button onClick={() => handlePublicar(r)} title={r.publicada === false ? 'Mostrarla en la página del cliente' : 'Quitarla de la página del cliente (sigue activa para los vendedores)'}
@@ -4368,6 +4509,7 @@ export default function GestionRifas() {
 
       {modalNums && <ModalBoleteria rifa={modalNums} onClose={() => setModalNums(null)} />}
       {modalCompartir && <ModalCompartirVendedores rifa={modalCompartir} onClose={() => setModalCompartir(null)} />}
+      {modalResultado && <ModalResultado rifa={modalResultado} onClose={() => setModalResultado(null)} />}
 
       {/* ═══ MODAL: GESTIÓN DE NÚMEROS EXTRAS DEL VENDEDOR ═══ */}
       {modalNumExtras && (
