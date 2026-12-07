@@ -3151,6 +3151,12 @@ export default function GestionRifas() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // Abre la edición y baja a la sección de mensajes/notificaciones a los vendedores
+  const abrirNotificaciones = async (r) => {
+    await handleEdit(r);
+    setTimeout(() => document.getElementById('seccion-vendedores')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 500);
+  };
+
   const handleEdit = async (r) => {
     const catId = r.categoria_seleccionada_id || null;
     setForm({
@@ -3703,6 +3709,8 @@ export default function GestionRifas() {
               <button onClick={() => setModalNums(r)} style={{ background: 'rgba(124,58,237,0.08)', border: '1.5px solid rgba(124,58,237,0.3)', color: '#7c3aed', borderRadius: 8, padding: '4px 10px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}><i className="bi bi-ticket-perforated-fill"></i> Administración de tickets</button>
               <button onClick={() => setModalCompartir(r)} title="Compartir o imprimir los números de cada vendedor" style={{ background: 'rgba(37,211,102,0.08)', border: '1.5px solid rgba(37,211,102,0.4)', color: '#128c7e', borderRadius: 8, padding: '4px 10px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}><i className="bi bi-share-fill"></i>Números por vendedor</button>
               <a href={`/imprimir-boletos?rifa=${r.id}`} style={{ background: 'rgba(240,165,0,0.08)', border: '1.5px solid rgba(240,165,0,0.3)', color: 'var(--jordyn-gold)', borderRadius: 8, padding: '4px 10px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}><i className="bi bi-ticket-perforated"></i> Boleto</a>
+              <a href={`/resultados?rifa=${r.id}`} title="Cargar o enviar el resultado de esta rifa" style={{ background: 'rgba(10,191,188,0.08)', border: '1.5px solid rgba(10,191,188,0.4)', color: 'var(--jordyn-primary-d)', borderRadius: 8, padding: '4px 10px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4, textDecoration: 'none' }}><i className="bi bi-trophy-fill"></i> Resultado</a>
+              <button onClick={() => abrirNotificaciones(r)} title="Mensajes y avisos a los vendedores de esta rifa" style={{ background: 'rgba(37,99,235,0.08)', border: '1.5px solid rgba(37,99,235,0.35)', color: '#2563eb', borderRadius: 8, padding: '4px 10px', cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}><i className="bi bi-bell-fill"></i> Notificaciones</button>
               {r.activa && (
                 <button onClick={() => handlePublicar(r)} title={r.publicada === false ? 'Mostrarla en la página del cliente' : 'Quitarla de la página del cliente (sigue activa para los vendedores)'}
                   style={{ background: r.publicada === false ? 'rgba(8,154,151,0.08)' : 'transparent', border:'1.5px solid rgba(8,154,151,0.4)', color:'var(--jordyn-primary-d)', borderRadius:8, padding:'4px 10px', cursor:'pointer', fontSize:'0.75rem', fontWeight:600, display:'inline-flex', alignItems:'center', gap:4 }}>
@@ -4244,7 +4252,7 @@ export default function GestionRifas() {
               </div>
 
               {/* ══ IMÁGENES Y MENSAJE A LOS VENDEDORES ══ */}
-              <div className="col-12">
+              <div className="col-12" id="seccion-vendedores">
                 <div style={{ borderTop: '1px solid var(--jordyn-border)', paddingTop: '1.25rem' }}>
                   <label className="jd-label" style={{ fontSize: '.7rem' }}>
                     <i className="bi bi-send-fill me-1" style={{ color: '#128c7e' }}></i>

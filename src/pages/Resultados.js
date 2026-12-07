@@ -133,6 +133,13 @@ export default function Resultados() {
   useEffect(() => {
     API.get('/wa-chat/resultados', { params: { dias: 60 } }).then((r) => setSorteos(Array.isArray(r.data) ? r.data : [])).catch(() => {});
   }, []);
+  // Si se llega desde el botón «Resultado» de una rifa (…/resultados?rifa=ID), queda preseleccionada
+  const [rifaPre] = useState(() => new URLSearchParams(window.location.search).get('rifa'));
+  useEffect(() => {
+    if (!rifaPre || !sorteos.length) return;
+    const s = sorteos.find((x) => x.id === rifaPre);
+    if (s) setForm((p) => (p.rifa_id ? p : { ...p, rifa_id: s.id, titulo: p.titulo || `Resultado ${s.nombre}`, fecha: s.fecha_sorteo || p.fecha, numero: p.numero || s.resultados?.[0]?.numero || '' }));
+  }, [rifaPre, sorteos]);
   useEffect(() => () => { if (preview?.startsWith('blob:')) URL.revokeObjectURL(preview); }, [preview]);
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
