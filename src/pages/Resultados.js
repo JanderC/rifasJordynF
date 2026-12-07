@@ -249,6 +249,17 @@ export default function Resultados() {
     finally { setOcupado(null); }
   };
 
+  const enviarVendedores = async (r) => {
+    if (!r.rifa_id) return;
+    if (!window.confirm(`¿Enviar la imagen de "${r.titulo}" a TODOS los vendedores de la rifa? Sale de a poco para no saturar WhatsApp.`)) return;
+    setOcupado(r.id);
+    try {
+      const res = await API.post(`/resultados/${r.id}/enviar-vendedores`, {});
+      toast.success(`📣 En cola para ${res.data.enviados} vendedor${res.data.enviados === 1 ? '' : 'es'}${res.data.sin_telefono ? ` · ${res.data.sin_telefono} sin teléfono` : ''}`);
+    } catch (err) { toast.error(err.response?.data?.error || 'No se pudo enviar a los vendedores'); }
+    finally { setOcupado(null); }
+  };
+
   const cambiarVisible = async (r) => {
     setOcupado(r.id);
     try {
@@ -541,6 +552,12 @@ export default function Resultados() {
                     style={{ background:'rgba(37,211,102,.1)', border:'1.5px solid rgba(37,211,102,.5)', color:'#128c7e', borderRadius:8, padding:'6px 10px', cursor:'pointer', fontSize:'.78rem' }}>
                     <i className="bi bi-whatsapp"></i>
                   </button>
+                  {r.rifa_id && (
+                    <button onClick={() => enviarVendedores(r)} disabled={ocupado === r.id} title="Enviar esta imagen a los vendedores de la rifa" aria-label="Enviar a los vendedores"
+                      style={{ background:'rgba(10,191,188,.1)', border:'1.5px solid rgba(10,191,188,.5)', color:'var(--jordyn-primary-d)', borderRadius:8, padding:'6px 10px', cursor:'pointer', fontSize:'.78rem' }}>
+                      <i className="bi bi-people-fill"></i>
+                    </button>
+                  )}
                   <button className="btn-jordyn-outline" onClick={() => cambiarVisible(r)} disabled={ocupado === r.id} style={{ fontSize:'.72rem', padding:'6px 10px' }}
                     title={r.visible ? 'Ocultar de la página' : 'Mostrar en la página'} aria-label={r.visible ? 'Ocultar de la página' : 'Mostrar en la página'}>
                     <i className={`bi ${r.visible ? 'bi-eye-fill' : 'bi-eye-slash-fill'}`}></i>

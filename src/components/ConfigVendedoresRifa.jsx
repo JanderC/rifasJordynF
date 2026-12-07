@@ -79,8 +79,15 @@ export const RECORDATORIO_VENDEDORES_VACIO = { activo: false, fechas: [], dias: 
 
 // Las tres imágenes de una ciudad
 const momentos = (fecha) => {
-  const dia = fecha ? new Date(`${fecha}T12:00:00Z`).toLocaleDateString('es-VE', { weekday: 'long', timeZone: 'UTC' }) : null;
-  return [['dia', dia ? `Juega el ${dia}` : 'Juega el día…'], ['manana', 'Juega mañana'], ['hoy', 'Juega hoy']];
+  const d = fecha ? new Date(`${fecha}T12:00:00Z`) : null;
+  const dia = d ? d.toLocaleDateString('es-VE', { weekday: 'long', timeZone: 'UTC' }) : null;
+  const diaMes = d ? d.toLocaleDateString('es-VE', { day: 'numeric', month: 'long', timeZone: 'UTC' }) : null;
+  return [
+    ['fecha', diaMes ? `Juega el ${diaMes}` : 'Juega el (fecha)…'],
+    ['dia', dia ? `Juega el ${dia}` : 'Juega el día…'],
+    ['manana', 'Juega mañana'],
+    ['hoy', 'Juega hoy'],
+  ];
 };
 
 function Imagen({ etiqueta, url, onCambio, onEjemplo }) {
@@ -133,6 +140,8 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
   const [ocupado, setOcupado] = useState(false);
   const [ejemplo, setEjemplo] = useState(null);
   const [telefono, setTelefono] = useState('');
+  const [difMensaje, setDifMensaje] = useState('');
+  const [difImagen, setDifImagen] = useState('');
   const refTexto = useRef();
 
   useEffect(() => {
@@ -285,12 +294,25 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
     finally { setOcupado(false); }
   };
 
+  // Difundir YA un mensaje (y/o imagen) a todos los vendedores de la rifa
+  const difundir = async () => {
+    if (!difMensaje.trim() && !difImagen) { toast.error('Escribe un mensaje o pon una imagen'); return; }
+    if (!window.confirm('¿Enviar esto a TODOS los vendedores de la rifa ahora? Sale de a poco para no saturar WhatsApp.')) return;
+    setOcupado(true);
+    try {
+      const r = await API.post(`/rifas/${rifaId}/vendedores-config/difundir`, { mensaje: difMensaje.trim(), imagen: difImagen || null });
+      toast.success(`📣 En cola para ${r.data.enviados} vendedor${r.data.enviados === 1 ? '' : 'es'}${r.data.sin_telefono ? ` · ${r.data.sin_telefono} sin teléfono` : ''}`);
+      setDifMensaje(''); setDifImagen('');
+    } catch (e) { toast.error(e.response?.data?.error || 'No se pudo enviar'); }
+    finally { setOcupado(false); }
+  };
+
   const caja = { background: 'var(--jordyn-bg2)', border: '1px solid var(--jordyn-border)', borderRadius: 12, padding: '10px 12px', marginBottom: 10 };
   const chip = (on) => ({ border: `1.5px solid ${on ? 'var(--jordyn-primary)' : 'var(--jordyn-border2)'}`, background: on ? 'var(--jordyn-primary)' : '#fff', color: on ? '#fff' : 'var(--jordyn-text)', borderRadius: 8, padding: '5px 9px', fontSize: '.74rem', fontWeight: 700, cursor: 'pointer' });
   const fila = (u, etiqueta) => (
     <div key={u} style={{ padding: '8px 0', borderTop: '1px solid var(--jordyn-border)' }}>
       <div style={{ fontWeight: 800, fontSize: '.8rem', marginBottom: 6 }}><i className="bi bi-geo-alt-fill me-1" style={{ color: 'var(--jordyn-primary)' }}></i>{etiqueta}</div>
-      <div style={{ display: 'flex', gap: 8, maxWidth: 360 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, maxWidth: 300 }}>
         {momentos(fechaSorteo).map(([m, t]) => (
           <Imagen key={m} etiqueta={t} url={filaDe(u)[m] || (m === 'dia' ? filaDe(u).imagen : '')} onCambio={(url) => cambiarImagen(u, m, url)}
             onEjemplo={rifaId && !ocupado ? () => verEjemplo(u, m) : null} />
@@ -314,7 +336,7 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
       <div style={caja}>
         <div style={{ fontWeight: 800, fontSize: '.86rem' }}>Imágenes por ciudad</div>
         <div style={{ fontSize: '.68rem', color: 'var(--jordyn-muted)', marginBottom: 4, lineHeight: 1.4 }}>
-          A cada vendedor le llega la de su ciudad, sin números (los números se mandan desde «Números por vendedor»), con el precio y el premio de su ciudad si los pones. El sistema elige sola la del día: «juega el {momentos(fechaSorteo)[0][1].replace('Juega el ', '')}» hasta dos días antes, «mañana» la víspera y «hoy» el día del sorteo.
+          A cada vendedor le llega la de su ciudad, sin números (los números se mandan desde «Números por vendedor»), con el precio y el premio de su ciudad si los pones. El sistema elige sola la que toca: la de la fecha exacta una semana o más antes, la del día de la semana en los días previos, «mañana» la víspera y «hoy» el día del sorteo. Si no pones la primera, usa la del día.
         </div>
         {ciudades.map((u) => fila(u, u))}
         {fila(DEMAS, ciudades.length ? 'Las demás ciudades' : 'Todos los vendedores')}
@@ -420,6 +442,18 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
           <div style={{ fontSize: '.66rem', color: 'var(--jordyn-muted)', marginTop: 4 }}>Si escribes algo, puedes usar las mismas palabras automáticas de arriba, como {'{CUANDO}'}, {'{tasa}'} o {'{precio}'}.</div>
         </>}
       </div>
+
+      {rifaId && (
+        <div style={caja}>
+          <div style={{ fontWeight: 800, fontSize: '.8rem', marginBottom: 2 }}><i className="bi bi-megaphone-fill me-1" style={{ color: 'var(--jordyn-primary)' }}></i>Enviar un mensaje a todos los vendedores ahora</div>
+          <div style={{ fontSize: '.64rem', color: 'var(--jordyn-muted)', marginBottom: 6, lineHeight: 1.4 }}>Sale ya a cada vendedor con teléfono. Puedes usar las mismas palabras automáticas (como {'{nombre}'} o {'{cuando}'}). La imagen es opcional.</div>
+          <textarea className="jd-input" rows={3} maxLength={900} value={difMensaje} onChange={(e) => setDifMensaje(e.target.value)} placeholder="Escribe aquí el mensaje para todos" />
+          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', marginTop: 8, flexWrap: 'wrap' }}>
+            <div style={{ width: 92 }}><Imagen etiqueta="Imagen (opcional)" url={difImagen} onCambio={setDifImagen} /></div>
+            <button type="button" className="btn-jordyn" onClick={difundir} disabled={ocupado || (!difMensaje.trim() && !difImagen)} style={{ fontSize: '.78rem', padding: '8px 14px' }}><i className="bi bi-send-fill me-1"></i>Enviar a todos</button>
+          </div>
+        </div>
+      )}
 
       {rifaId ? (
         <div style={caja}>

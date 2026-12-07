@@ -1399,8 +1399,8 @@ function ModalCompartirVendedores({ rifa, onClose }) {
     const lista = data?.imagenes_ubicacion || [];
     const hoy = new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10);
     const faltan = Math.round((new Date(`${String(rifa.fecha_sorteo).slice(0, 10)}T12:00:00Z`) - new Date(`${hoy}T12:00:00Z`)) / 864e5);
-    const momento = faltan <= 0 ? 'hoy' : faltan === 1 ? 'manana' : 'dia';
-    const de = (f) => f && (f[momento] || f.dia || f.imagen || f.manana || f.hoy);
+    const momento = faltan <= 0 ? 'hoy' : faltan === 1 ? 'manana' : faltan >= 7 ? 'fecha' : 'dia';
+    const de = (f) => f && (f[momento] || f.dia || f.fecha || f.imagen || f.manana || f.hoy);
     const k = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
     const ciudad = k(v.ubicacion);
     return (ciudad && de(lista.find(x => k(x.ubicacion) === ciudad)))
