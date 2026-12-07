@@ -123,6 +123,38 @@ function Imagen({ etiqueta, url, onCambio, onEjemplo }) {
   );
 }
 
+// Sube UNA imagen y la pone en todas las ciudades a la vez (eliges cuál de las 4)
+function SubirTodas({ fechaSorteo, onSubir }) {
+  const ref = useRef();
+  const [momento, setMomento] = useState('dia');
+  const [subiendo, setSubiendo] = useState(false);
+  const subir = async (archivo) => {
+    if (!archivo) return;
+    if (!archivo.type.startsWith('image/')) { toast.error('El archivo debe ser una imagen'); return; }
+    if (archivo.size > MAX_MB * 1024 * 1024) { toast.error(`La imagen pesa más de ${MAX_MB}MB`); return; }
+    const fd = new FormData();
+    fd.append('imagen', archivo);
+    setSubiendo(true);
+    try {
+      const r = await API.post('/upload/decoracion', fd);
+      onSubir(momento, r.data.url);
+      toast.success('Imagen puesta en todas las ciudades');
+    } catch (e) { toast.error(e.response?.data?.error || 'No se pudo subir la imagen'); }
+    finally { setSubiendo(false); if (ref.current) ref.current.value = ''; }
+  };
+  return (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '2px 0 8px' }}>
+      <select className="jd-input" value={momento} onChange={(e) => setMomento(e.target.value)} aria-label="Cuál imagen subir a todas las ciudades" style={{ width: 'auto', padding: '6px 8px', fontSize: '.74rem' }}>
+        {momentos(fechaSorteo).map(([m, t]) => <option key={m} value={m}>{t}</option>)}
+      </select>
+      <button type="button" onClick={() => ref.current?.click()} disabled={subiendo} className="btn-jordyn-outline" style={{ fontSize: '.74rem', padding: '6px 12px' }}>
+        {subiendo ? <span className="jd-spinner" style={{ width: 14, height: 14, borderWidth: 2 }}></span> : <><i className="bi bi-images me-1"></i>Subir esta imagen a todas las ciudades</>}
+      </button>
+      <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => subir(e.target.files?.[0])} />
+    </div>
+  );
+}
+
 // value: { imagenes_ubicacion, recordatorio_vendedores } · onChange(cambios) · rifaId: solo al editar
 // onChoques(n): cuántos envíos de esta rifa quedan a la misma hora que otro (para no dejar guardar)
 export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSorteo, onChoques }) {
@@ -190,6 +222,17 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
     if (!url) delete fila[momento];
     if (fila.imagen && momento === 'dia') delete fila.imagen;   // de cuando había una sola
     onChange({ imagenes_ubicacion: [...imagenes.filter((x) => x.ubicacion !== u), fila] });
+  };
+  // La misma imagen para TODAS las ciudades (y «las demás») en un solo momento, de una vez
+  const subirATodas = (momento, url) => {
+    const mapa = new Map(imagenes.map((x) => [x.ubicacion, x]));
+    for (const u of [...ciudades, DEMAS]) {
+      const fila = { ...(mapa.get(u) || {}), ubicacion: u, [momento]: url };
+      if (!url) delete fila[momento];
+      if (fila.imagen && momento === 'dia') delete fila.imagen;
+      mapa.set(u, fila);
+    }
+    onChange({ imagenes_ubicacion: [...mapa.values()] });
   };
   const ciudades = [...new Set([...ubicaciones.map((u) => u.ubicacion), ...(stats?.ubicaciones || []), ...imagenes.map((x) => x.ubicacion).filter((u) => u !== DEMAS)])].sort();
   const sorteo = fechaSorteo ? String(fechaSorteo).slice(0, 10) : null;
@@ -339,6 +382,7 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
         <div style={{ fontSize: '.68rem', color: 'var(--jordyn-muted)', marginBottom: 4, lineHeight: 1.4 }}>
           A cada vendedor le llega la de su ciudad, sin números (los números se mandan desde «Números por vendedor»), con el precio y el premio de su ciudad si los pones. El sistema elige sola la que toca: la de la fecha exacta una semana o más antes, la del día de la semana en los días previos, «mañana» la víspera y «hoy» el día del sorteo. Si no pones la primera, usa la del día.
         </div>
+        {ciudades.length > 0 && <SubirTodas fechaSorteo={fechaSorteo} onSubir={subirATodas} />}
         {ciudades.map((u) => fila(u, u))}
         {fila(DEMAS, ciudades.length ? 'Las demás ciudades' : 'Todos los vendedores')}
         {!ciudades.length && <div style={{ fontSize: '.68rem', color: '#a07000', marginTop: 4 }}>Para separar por ciudad, ponle la ciudad a cada vendedor en Vendedores.</div>}
