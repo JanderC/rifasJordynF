@@ -172,9 +172,6 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
   const [ocupado, setOcupado] = useState(false);
   const [ejemplo, setEjemplo] = useState(null);
   const [telefono, setTelefono] = useState('');
-  const [difMensaje, setDifMensaje] = useState('');
-  const [difImagen, setDifImagen] = useState('');
-  const [difConCiudad, setDifConCiudad] = useState(false);
   const refTexto = useRef();
 
   useEffect(() => {
@@ -338,19 +335,6 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
     finally { setOcupado(false); }
   };
 
-  // Difundir YA un mensaje (y/o imagen) a todos los vendedores de la rifa
-  const difundir = async () => {
-    if (!difMensaje.trim() && !difImagen && !difConCiudad) { toast.error('Escribe un mensaje o pon una imagen'); return; }
-    if (!window.confirm('¿Enviar esto a TODOS los vendedores de la rifa ahora? Sale de a poco para no saturar WhatsApp.')) return;
-    setOcupado(true);
-    try {
-      const r = await API.post(`/rifas/${rifaId}/vendedores-config/difundir`, { mensaje: difMensaje.trim(), imagen: difImagen || null, con_imagen_ciudad: difConCiudad });
-      toast.success(`📣 En cola para ${r.data.enviados} vendedor${r.data.enviados === 1 ? '' : 'es'}${r.data.sin_telefono ? ` · ${r.data.sin_telefono} sin teléfono` : ''}`);
-      setDifMensaje(''); setDifImagen(''); setDifConCiudad(false);
-    } catch (e) { toast.error(e.response?.data?.error || 'No se pudo enviar'); }
-    finally { setOcupado(false); }
-  };
-
   const caja = { background: 'var(--jordyn-bg2)', border: '1px solid var(--jordyn-border)', borderRadius: 12, padding: '10px 12px', marginBottom: 10 };
   const chip = (on) => ({ border: `1.5px solid ${on ? 'var(--jordyn-primary)' : 'var(--jordyn-border2)'}`, background: on ? 'var(--jordyn-primary)' : '#fff', color: on ? '#fff' : 'var(--jordyn-text)', borderRadius: 8, padding: '5px 9px', fontSize: '.74rem', fontWeight: 700, cursor: 'pointer' });
   const fila = (u, etiqueta) => (
@@ -487,22 +471,6 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
           <div style={{ fontSize: '.66rem', color: 'var(--jordyn-muted)', marginTop: 4 }}>Si escribes algo, puedes usar las mismas palabras automáticas de arriba, como {'{CUANDO}'}, {'{tasa}'} o {'{precio}'}.</div>
         </>}
       </div>
-
-      {rifaId && (
-        <div style={caja}>
-          <div style={{ fontWeight: 800, fontSize: '.8rem', marginBottom: 2 }}><i className="bi bi-megaphone-fill me-1" style={{ color: 'var(--jordyn-primary)' }}></i>Enviar un mensaje a todos los vendedores ahora</div>
-          <div style={{ fontSize: '.64rem', color: 'var(--jordyn-muted)', marginBottom: 6, lineHeight: 1.4 }}>Sale ya a cada vendedor con teléfono. Puedes usar las mismas palabras automáticas (como {'{nombre}'} o {'{cuando}'}). La imagen es opcional.</div>
-          <textarea className="jd-input" rows={3} maxLength={900} value={difMensaje} onChange={(e) => setDifMensaje(e.target.value)} placeholder="Escribe aquí el mensaje para todos" />
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, fontSize: '.72rem', fontWeight: 600, cursor: 'pointer' }}>
-            <input type="checkbox" checked={difConCiudad} onChange={(e) => setDifConCiudad(e.target.checked)} />
-            Adjuntar la imagen de la rifa (la de cada sector a cada vendedor)
-          </label>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', marginTop: 8, flexWrap: 'wrap' }}>
-            <div style={{ width: 92, opacity: difConCiudad ? 0.4 : 1, pointerEvents: difConCiudad ? 'none' : 'auto' }}><Imagen etiqueta="Otra imagen (opcional)" url={difImagen} onCambio={setDifImagen} /></div>
-            <button type="button" className="btn-jordyn" onClick={difundir} disabled={ocupado || (!difMensaje.trim() && !difImagen && !difConCiudad)} style={{ fontSize: '.78rem', padding: '8px 14px' }}><i className="bi bi-send-fill me-1"></i>Enviar a todos</button>
-          </div>
-        </div>
-      )}
 
       {rifaId ? (
         <div style={caja}>
