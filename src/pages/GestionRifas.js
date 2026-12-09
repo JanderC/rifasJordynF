@@ -2180,11 +2180,23 @@ function ModalResultado({ rifa, onClose, modo = 'resultado' }) {
   const [mensaje, setMensaje] = useState('');
   const [stats, setStats] = useState(null);
   const [sel, setSel] = useState(null);          // null = todas · Set de claves de ciudad ('' = sin ciudad)
+  const [momSel, setMomSel] = useState(['fecha']);   // notificar: cuáles imágenes de la ciudad mandar (por defecto la 1ra)
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
     API.get(`/rifas/${rifa.id}/vendedores-config`).then((r) => setStats(r.data)).catch(() => setStats(null));
   }, [rifa.id]);
+
+  // Etiquetas de las 4 imágenes por ciudad (igual que en «Imágenes por ciudad»)
+  const fsorteo = rifa.fecha_sorteo ? String(rifa.fecha_sorteo).slice(0, 10) : null;
+  const dSorteo = fsorteo ? new Date(`${fsorteo}T12:00:00Z`) : null;
+  const momentosImg = [
+    ['fecha', dSorteo ? `Juega el ${dSorteo.toLocaleDateString('es-VE', { day: 'numeric', month: 'long', timeZone: 'UTC' })}` : 'La 1ra (fecha exacta)'],
+    ['dia', dSorteo ? `Juega el ${dSorteo.toLocaleDateString('es-VE', { weekday: 'long', timeZone: 'UTC' })}` : 'La del día de la semana'],
+    ['manana', 'Juega mañana'],
+    ['hoy', 'Juega hoy'],
+  ];
+  const alternarMom = (m) => setMomSel((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
 
   const ciudades = stats?.ubicaciones_detalle || [];
   const claveDe = (c) => c.ubicacion || '';
@@ -2216,12 +2228,13 @@ function ModalResultado({ rifa, onClose, modo = 'resultado' }) {
   const enviar = async () => {
     if (!esNotif && !imagen && !mensaje.trim()) { toast.error('Carga la foto del resultado o escribe un mensaje'); return; }
     if (!esNotif && !todas && (!sel || sel.size === 0)) { toast.error('Selecciona al menos una ciudad'); return; }
+    if (esNotif && !momSel.length) { toast.error('Elige al menos una imagen'); return; }
     if (stats && !stats.conectado) { toast.error('WhatsApp no está conectado.'); return; }
     if (!window.confirm(`¿Enviar a ${totalRecibe} vendedor${totalRecibe === 1 ? '' : 'es'}? Sale de a poco para no saturar WhatsApp.`)) return;
     setEnviando(true);
     try {
       const body = esNotif
-        ? { mensaje: mensaje.trim(), con_imagen_ciudad: true }          // a cada uno la imagen de su ciudad
+        ? { mensaje: mensaje.trim(), con_imagen_ciudad: true, momentos_imagen: momSel }   // a cada uno la imagen de su ciudad
         : { mensaje: mensaje.trim(), imagen: imagen || null };
       if (!esNotif && !todas) body.ubicaciones = [...sel];
       const r = await API.post(`/rifas/${rifa.id}/vendedores-config/difundir`, body);
@@ -2252,9 +2265,22 @@ function ModalResultado({ rifa, onClose, modo = 'resultado' }) {
 
           {/* Imagen: notificar usa la de cada ciudad (automática); resultado sube una foto fija */}
           {esNotif ? (
-            <div style={{ background: 'rgba(37,99,235,0.07)', border: '1px solid rgba(37,99,235,0.22)', borderRadius: 10, padding: '0.7rem 0.9rem', marginBottom: 14, fontSize: '.74rem', color: 'var(--jordyn-muted)', lineHeight: 1.55 }}>
-              <i className="bi bi-images me-1" style={{ color: '#2563eb' }}></i>A cada vendedor le llega <b>la imagen de su ciudad</b> automáticamente (la que configuraste en «Imágenes por ciudad»), con el texto de abajo. No tienes que subir nada ni elegir ciudades.
-            </div>
+            <>
+              <div style={{ background: 'rgba(37,99,235,0.07)', border: '1px solid rgba(37,99,235,0.22)', borderRadius: 10, padding: '0.7rem 0.9rem', marginBottom: 12, fontSize: '.74rem', color: 'var(--jordyn-muted)', lineHeight: 1.55 }}>
+                <i className="bi bi-images me-1" style={{ color: '#2563eb' }}></i>A cada vendedor le llega <b>la imagen de su ciudad</b> (la que configuraste en «Imágenes por ciudad»), con el texto de abajo. No tienes que subir nada ni elegir ciudades.
+              </div>
+              <label className="jd-label">¿CUÁL IMAGEN LES MANDO?</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                {momentosImg.map(([m, t]) => (
+                  <button type="button" key={m} onClick={() => alternarMom(m)} style={{ ...chip(momSel.includes(m)), textTransform: 'none' }}>
+                    {momSel.includes(m) && <i className="bi bi-check-lg me-1"></i>}{t}
+                  </button>
+                ))}
+              </div>
+              <div style={{ fontSize: '.66rem', color: 'var(--jordyn-muted)', marginBottom: 14, lineHeight: 1.45 }}>
+                A cada vendedor le llega esa(s) imagen(es) de su ciudad. Si marcas varias, le llegan varias. Si una ciudad no tiene esa imagen, se usa otra que tenga. {momSel.length > 1 && <b>Le llegarán {momSel.length} imágenes a cada uno.</b>}
+              </div>
+            </>
           ) : (
             <>
               <label className="jd-label">FOTO DEL RESULTADO</label>
@@ -2314,7 +2340,7 @@ function ModalResultado({ rifa, onClose, modo = 'resultado' }) {
           {/* Acciones */}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 18 }}>
             <button type="button" onClick={onClose} disabled={enviando} className="btn-jordyn-outline" style={{ padding: '8px 16px', fontSize: '.82rem' }}>Cancelar</button>
-            <button type="button" onClick={enviar} disabled={enviando || subiendo || (!esNotif && !imagen && !mensaje.trim()) || totalRecibe === 0} className="btn-jordyn" style={{ padding: '8px 18px', fontSize: '.82rem' }}>
+            <button type="button" onClick={enviar} disabled={enviando || subiendo || (!esNotif && !imagen && !mensaje.trim()) || (esNotif && !momSel.length) || totalRecibe === 0} className="btn-jordyn" style={{ padding: '8px 18px', fontSize: '.82rem' }}>
               {enviando ? <span className="jd-spinner" style={{ width: 14, height: 14, borderWidth: 2 }}></span> : <><i className="bi bi-send-fill me-1"></i>Enviar</>}
             </button>
           </div>
