@@ -28,6 +28,7 @@ import Decoracion        from './pages/Decoracion';
 import ListaVendedores   from './pages/ListaVendedores';
 import CuentasBancarias  from './pages/CuentasBancarias';
 import Resultados        from './pages/Resultados';
+import CarteraClientes    from './pages/CarteraClientes';
 import { LOGIN_PATH, rutaInicio } from './config/rutas';
 
 // Sin sesión se manda a la página pública (nunca al login, para no revelar su ruta)
@@ -67,6 +68,7 @@ function AppRoutes() {
       <Route path="/resultados" element={<PrivateRoute rol="dueno"><Resultados /></PrivateRoute>} />
       <Route path="/cuentas-bancarias" element={<PrivateRoute rol="dueno"><CuentasBancarias /></PrivateRoute>} />
       <Route path="/lista-vendedores" element={<PrivateRoute rol="dueno"><ListaVendedores /></PrivateRoute>} />
+      <Route path="/clientes"      element={<PrivateRoute rol="dueno"><CarteraClientes /></PrivateRoute>} />
       <Route path="/configuracion" element={<PrivateRoute rol="dueno"><Configuracion /></PrivateRoute>} />
       <Route path="/decoracion"    element={<PrivateRoute rol="dueno"><Decoracion /></PrivateRoute>} />
       <Route path="/generador-pdf"element={<PrivateRoute rol="dueno"><GeneradorPDFTickets /></PrivateRoute>} />
