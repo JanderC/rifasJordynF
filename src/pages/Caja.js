@@ -76,8 +76,6 @@ export default function Caja() {
   const [modalCuadre,  setModalCuadre]  = useState(null);
   const [modalDetalle, setModalDetalle] = useState(null);
 
-  const [modalDeudas,      setModalDeudas]      = useState(false);
-  const [deudasVencidas,   setDeudasVencidas]   = useState([]);
   const [deudasAnteriores, setDeudasAnteriores] = useState([]);
 
   /* ── Carga inicial ── */
@@ -93,10 +91,7 @@ export default function Caja() {
         setRifasDisponibles(activas);
         if (deudaR?.data) {
           setDeudasAnteriores(deudaR.data.deudas_anteriores || []);
-          if (deudaR.data.deudas_vencidas?.length > 0) {
-            setDeudasVencidas(deudaR.data.deudas_vencidas);
-            setModalDeudas(true);
-          }
+          // El cartel "RIFA VENCIDA — DEUDA PENDIENTE" ya no se muestra al abrir Caja
         }
         if (activas.length === 1) setRifaActiva(activas[0]);
       } catch { toast.error('Error cargando rifas'); }
@@ -325,10 +320,6 @@ export default function Caja() {
   /* ════ RENDER ════ */
   return (
     <Layout title="CAJA">
-      {modalDeudas && (
-        <ModalDeudasVencidas deudas={deudasVencidas} onConfirmar={() => setModalDeudas(false)} />
-      )}
-
       <div style={S.root}>
         <SelectorRifa rifas={rifasDisponibles} rifaSeleccionada={rifaActiva} loading={loadingRifas} onSeleccionar={r => setRifaActiva(r)} />
 
@@ -1332,25 +1323,6 @@ function SeccionDeudasAnteriores({ deudas, onSaldar }) {
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-function ModalDeudasVencidas({ deudas, onConfirmar }) {
-  const total = deudas.reduce((s, d) => s + Number(d.monto_pendiente || 0), 0);
-  return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.82)', zIndex: 3000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div style={{ background: 'var(--jordyn-bg)', border: '1px solid rgba(230,57,70,.4)', borderRadius: 12, padding: 28, width: '100%', maxWidth: 500, maxHeight: '85vh', overflowY: 'auto' }}>
-        <div style={{ textAlign: 'center', marginBottom: 20 }}><div style={{ fontSize: '2rem', marginBottom: 8 }}>⚠️</div><div style={{ fontFamily: "'Bebas Neue',cursive", fontSize: '1.4rem', color: '#e63946', letterSpacing: '4px' }}>RIFA VENCIDA — DEUDA PENDIENTE</div></div>
-        {deudas.map((d, i) => (
-          <div key={i} style={{ background: 'var(--jordyn-bg2)', border: '1px solid var(--jordyn-border)', borderRadius: 7, padding: '9px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <div style={{ fontFamily: "'Oswald',sans-serif", fontSize: '.88rem', fontWeight: 600 }}>{d.vendedor_nombre}</div>
-            <div style={{ fontFamily: "'Bebas Neue',cursive", fontSize: '1.1rem', color: '#e63946', letterSpacing: '2px' }}>{COP(d.monto_pendiente)}</div>
-          </div>
-        ))}
-        <div style={{ fontFamily: "'Bebas Neue',cursive", fontSize: '1.4rem', color: '#e63946', letterSpacing: '3px', textAlign: 'right', marginTop: 12, marginBottom: 20 }}>TOTAL: {COP(total)}</div>
-        <button onClick={onConfirmar} className="btn-jordyn" style={{ width: '100%' }}>ENTENDIDO — CONTINUAR</button>
-      </div>
     </div>
   );
 }
