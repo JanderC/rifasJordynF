@@ -142,9 +142,17 @@ export default function CarteraClientes() {
     setTrayendo(false);
   };
 
+  const usaDisponibles = /\{disponibles\}/i.test(mensaje);
+
+  const insertarDisponibles = () => {
+    if (usaDisponibles) return;
+    setMensaje((m) => `${m.trim()}\n\n🔢 *Números disponibles:*\n{disponibles}`);
+  };
+
   const enviarPrueba = async () => {
     if (telPrueba.replace(/\D/g, '').length < 10) { toast.error('Escribe tu teléfono para la prueba'); return; }
     if (!mensaje.trim() && !rifa) { toast.error('Escribe un mensaje o elige una rifa'); return; }
+    if (usaDisponibles && !rifa) { toast.error('Elige la rifa para poner sus números disponibles'); return; }
     setProbando(true);
     try {
       localStorage.setItem('cartera_tel_prueba', telPrueba);
@@ -152,6 +160,7 @@ export default function CarteraClientes() {
         telefono: telPrueba,
         mensaje,
         imagen_url: rifa?.imagen_url || null,
+        rifa_id: rifa?.id || null,
         rifa_nombre: rifa?.nombre || '',
       });
       toast.success('Prueba en cola: te llega en un momento a tu WhatsApp');
@@ -162,6 +171,7 @@ export default function CarteraClientes() {
   const enviarTanda = async () => {
     if (!resumen?.conectado) { toast.error('WhatsApp no está conectado'); return; }
     if (!mensaje.trim() && !rifa) { toast.error('Escribe un mensaje o elige una rifa'); return; }
+    if (usaDisponibles && !rifa) { toast.error('Elige la rifa para poner sus números disponibles'); return; }
     const cuantos = Math.min(resumen?.proxima_tanda?.length || 0, tamano);
     if (!cuantos) { toast.info('No hay clientes a quién enviar en esta vuelta'); return; }
     if (!window.confirm(`Se va a enviar a ${cuantos} cliente(s) de la vuelta #${resumen?.vuelta}. Van a goteo por la cola anti-bloqueo. ¿Continuar?`)) return;
@@ -170,6 +180,7 @@ export default function CarteraClientes() {
       const r = await API.post('/clientes/enviar-tanda', {
         mensaje,
         imagen_url: rifa?.imagen_url || null,
+        rifa_id: rifa?.id || null,
         rifa_nombre: rifa?.nombre || '',
         tamano,
         solo_compradores: soloCompradores,
@@ -224,9 +235,19 @@ export default function CarteraClientes() {
           </div>
 
           <div style={{ marginBottom: 12 }}>
-            <label style={{ fontSize: '.72rem', fontWeight: 700, color: 'var(--jordyn-muted)' }}>MENSAJE · variables: {'{nombre}'} {'{rifa}'}</label>
+            <label style={{ fontSize: '.72rem', fontWeight: 700, color: 'var(--jordyn-muted)' }}>MENSAJE · variables: {'{nombre}'} {'{rifa}'} {'{disponibles}'}</label>
             <textarea value={mensaje} onChange={(e) => setMensaje(e.target.value)} rows={3}
               style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }} />
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
+              <button type="button" onClick={insertarDisponibles} disabled={usaDisponibles}
+                className="btn-jordyn-outline" style={{ padding: '4px 10px', fontSize: '.72rem', fontWeight: 700 }}>
+                <i className={`bi ${usaDisponibles ? 'bi-check-lg' : 'bi-123'} me-1`}></i>
+                {usaDisponibles ? 'Números disponibles incluidos' : 'Agregar números disponibles'}
+              </button>
+              <span style={{ fontSize: '.7rem', color: 'var(--jordyn-muted)' }}>
+                {'{disponibles}'} = los libres de la rifa elegida, igual que en la página. Se ponen al momento de salir cada mensaje.
+              </span>
+            </div>
             <div style={{ fontSize: '.7rem', color: 'var(--jordyn-muted)', marginTop: 4 }}>
               <i className="bi bi-info-circle"></i> Se le agrega automáticamente: <i>«Responde NO si no quieres recibir más información.»</i>
             </div>
