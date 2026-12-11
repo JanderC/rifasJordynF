@@ -5,6 +5,9 @@
 //     vez los siguientes, hasta cubrir todos; al terminar, vuelve a empezar.
 //   - Sale por la cola anti-bloqueo (goteo + tope diario de contactos nuevos).
 //   - El mensaje invita a responder y lleva línea de baja ("responde NO").
+//   - Los clientes de Jordyn entran SOLOS al apartar o comprar (página, bot o
+//     venta del dueño); "Traer clientes anteriores" carga el histórico sin repetir.
+//   - "Enviarme una prueba" manda el mensaje solo al teléfono de Jordyn.
 // ============================================================
 import React, { useEffect, useState, useCallback } from 'react';
 import Layout from '../components/Layout';
@@ -42,6 +45,9 @@ export default function CarteraClientes() {
   const [tamano, setTamano] = useState(25);
   const [soloCompradores, setSoloCompradores] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [telPrueba, setTelPrueba] = useState(() => localStorage.getItem('cartera_tel_prueba') || '');
+  const [probando, setProbando] = useState(false);
+  const [trayendo, setTrayendo] = useState(false);
 
   // Alta / importación
   const [nuevoNombre, setNuevoNombre] = useState('');
@@ -123,6 +129,34 @@ export default function CarteraClientes() {
       await API.delete(`/clientes/${id}`);
       cargarLista(); cargarResumen();
     } catch { toast.error('No se pudo eliminar'); }
+  };
+
+  const traerHistorico = async () => {
+    if (!window.confirm('Se van a traer a la cartera todos los que han apartado o comprado contigo (página, bot y tus ventas del panel). No se repiten los que ya están. ¿Continuar?')) return;
+    setTrayendo(true);
+    try {
+      const r = await API.post('/clientes/traer-historico');
+      toast.success(`${r.data.nuevos} clientes nuevos · ${r.data.actualizados} ya estaban (actualizados)`);
+      cargarLista(); cargarResumen();
+    } catch (e) { toast.error(e.response?.data?.error || 'No se pudieron traer los clientes'); }
+    setTrayendo(false);
+  };
+
+  const enviarPrueba = async () => {
+    if (telPrueba.replace(/\D/g, '').length < 10) { toast.error('Escribe tu teléfono para la prueba'); return; }
+    if (!mensaje.trim() && !rifa) { toast.error('Escribe un mensaje o elige una rifa'); return; }
+    setProbando(true);
+    try {
+      localStorage.setItem('cartera_tel_prueba', telPrueba);
+      await API.post('/clientes/prueba', {
+        telefono: telPrueba,
+        mensaje,
+        imagen_url: rifa?.imagen_url || null,
+        rifa_nombre: rifa?.nombre || '',
+      });
+      toast.success('Prueba en cola: te llega en un momento a tu WhatsApp');
+    } catch (e) { toast.error(e.response?.data?.error || 'No se pudo enviar la prueba'); }
+    setProbando(false);
   };
 
   const enviarTanda = async () => {
@@ -229,6 +263,21 @@ export default function CarteraClientes() {
             </div>
           )}
 
+          {/* Prueba: solo a mi número */}
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
+            <div style={{ flex: '1 1 180px' }}>
+              <label style={{ fontSize: '.72rem', fontWeight: 700, color: 'var(--jordyn-muted)' }}>PROBAR PRIMERO · TU TELÉFONO</label>
+              <input value={telPrueba} onChange={(e) => setTelPrueba(e.target.value)} placeholder="Ej: 04121234567" style={inputStyle} />
+            </div>
+            <button onClick={enviarPrueba} disabled={probando || !resumen?.conectado}
+              className="btn-jordyn-outline" style={{ padding: '9px 14px', fontWeight: 700, flexShrink: 0 }}>
+              {probando ? 'Enviando…' : <><i className="bi bi-phone me-1"></i> Enviarme una prueba</>}
+            </button>
+          </div>
+          <div style={{ fontSize: '.7rem', color: 'var(--jordyn-muted)', marginTop: -6, marginBottom: 12 }}>
+            La prueba te llega solo a ti, tal cual la vería el cliente. No cuenta como tanda.
+          </div>
+
           <button onClick={enviarTanda} disabled={enviando || !resumen?.conectado}
             className="btn-jordyn" style={{ width: '100%', padding: '11px', fontSize: '.9rem', fontWeight: 800 }}>
             {enviando ? 'Encolando…' : <><i className="bi bi-send-fill me-1"></i> Enviar tanda (vuelta #{resumen?.vuelta ?? '—'})</>}
@@ -237,6 +286,14 @@ export default function CarteraClientes() {
 
         {/* ── Agregar / importar ── */}
         <div style={{ background: 'var(--jordyn-bg2)', border: '1px solid var(--jordyn-border2)', borderRadius: 14, padding: 16, marginBottom: 18 }}>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+            <div style={{ fontSize: '.78rem', color: 'var(--jordyn-muted)', flex: '1 1 260px' }}>
+              <i className="bi bi-magic" style={{ color: 'var(--jordyn-primary)' }}></i> Quien aparta o compra contigo (página, bot o tus ventas) <b>entra solo</b> a la cartera, sin repetirse. Los clientes de los vendedores no entran.
+            </div>
+            <button onClick={traerHistorico} disabled={trayendo} className="btn-jordyn" style={{ padding: '9px 14px', fontWeight: 700, flexShrink: 0 }}>
+              {trayendo ? 'Trayendo…' : <><i className="bi bi-clock-history me-1"></i> Traer clientes anteriores</>}
+            </button>
+          </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
             <div style={{ flex: '2 1 160px' }}>
               <label style={{ fontSize: '.7rem', fontWeight: 700, color: 'var(--jordyn-muted)' }}>NOMBRE</label>
@@ -272,7 +329,7 @@ export default function CarteraClientes() {
 
         {/* ── Lista ── */}
         <div style={{ marginBottom: 10 }}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 Buscar por nombre o teléfono…"
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 Buscar por nombre, teléfono o cédula…"
             style={{ ...inputStyle, maxWidth: 320 }} />
         </div>
 
@@ -281,7 +338,7 @@ export default function CarteraClientes() {
         ) : lista.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 40, color: 'var(--jordyn-muted)' }}>
             <i className="bi bi-people" style={{ fontSize: '2rem', display: 'block', marginBottom: 8 }}></i>
-            No hay clientes todavía. Agrégalos arriba o importa tu lista.
+            No hay clientes todavía. Usa «Traer clientes anteriores» o agrégalos arriba.
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -298,8 +355,14 @@ export default function CarteraClientes() {
                     {!c.activo && <span style={{ marginLeft: 8, fontSize: '.62rem', fontWeight: 800, color: '#e5484d' }}>DE BAJA</span>}
                   </div>
                   <div style={{ fontSize: '.74rem', color: 'var(--jordyn-muted)' }}>
-                    {c.telefono} · último envío: {fmtFecha(c.ultimo_envio_at)}
+                    {c.telefono}{c.cedula ? ` · C.I. ${c.cedula}` : ''} · último envío: {fmtFecha(c.ultimo_envio_at)}
                   </div>
+                  {(c.rifas > 0 || c.ultima_compra_at) && (
+                    <div style={{ fontSize: '.72rem', color: 'var(--jordyn-muted)' }}>
+                      <i className="bi bi-ticket-perforated"></i> {c.rifas} rifa{c.rifas === 1 ? '' : 's'} · {c.numeros} número{c.numeros === 1 ? '' : 's'} pagado{c.numeros === 1 ? '' : 's'}
+                      {c.ultima_compra_at && <> · última: {fmtFecha(c.ultima_compra_at)}{c.ultima_rifa ? ` (${c.ultima_rifa})` : ''}</>}
+                    </div>
+                  )}
                 </div>
                 <button onClick={() => editar(c.id, { comprador: !c.comprador })} title="Marcar que ya compró"
                   className="btn-jordyn-outline" style={{ padding: '5px 9px', fontSize: '.72rem', flexShrink: 0 }}>
