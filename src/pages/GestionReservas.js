@@ -899,7 +899,8 @@ export default function GestionReservas() {
   // Vista separada por rifa (como en Caja) y por páginas
   const [rifaSel, setRifaSel] = useState('');           // '' = todas las rifas
   const [pagina,  setPagina]  = useState(1);
-  useEffect(() => { setPagina(1); }, [filtro, rifaSel]);
+  const [busca,   setBusca]   = useState('');           // buscador: nombre, teléfono, cédula o número
+  useEffect(() => { setPagina(1); }, [filtro, rifaSel, busca]);
 
   useEffect(() => { API.get('/tasas').then(r => setTasas(r.data)).catch(() => {}); }, []);
 
@@ -1077,8 +1078,20 @@ export default function GestionReservas() {
   const deLaRifa = (id) => !rifaActual || id === rifaActual;
   // En "Todas": ordenado por rifa (el orden dentro de cada rifa se conserva)
   const porRifa = (lista, nombreDe) => (rifaActual ? lista : [...lista].sort((a, b) => nombreDe(a).localeCompare(nombreDe(b))));
-  const gruposFiltrados = porRifa(reservasAgrupadas.filter(g => deLaRifa(g.principal.rifa_id)), g => g.principal.rifa_nombre || '');
-  const abonosFiltrados = porRifa(abonos.filter(a => deLaRifa(a.rifa_id)), a => a.rifa_nombre || '');
+  // Buscador: sin tildes ni mayúsculas; el teléfono y la cédula por sus dígitos
+  const plano = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const qTexto = plano(busca).trim();
+  const qDigitos = busca.replace(/\D/g, '');
+  const coincide = (r) => {
+    if (!qTexto) return true;
+    if (plano(r.nombre_cliente).includes(qTexto)) return true;
+    if (!qDigitos) return false;
+    return String(r.numero || '').trim() === qDigitos
+      || (qDigitos.length >= 4 && (String(r.telefono || '').replace(/\D/g, '').includes(qDigitos)
+        || String(r.cedula || '').replace(/\D/g, '').includes(qDigitos)));
+  };
+  const gruposFiltrados = porRifa(reservasAgrupadas.filter(g => deLaRifa(g.principal.rifa_id) && [g.principal, ...g.extras].some(coincide)), g => g.principal.rifa_nombre || '');
+  const abonosFiltrados = porRifa(abonos.filter(a => deLaRifa(a.rifa_id) && coincide(a)), a => a.rifa_nombre || '');
   const totalItems = enAbonos ? abonosFiltrados.length : gruposFiltrados.length;
   const paginas = Math.max(1, Math.ceil(totalItems / POR_PAGINA));
   const pag = Math.min(pagina, paginas);
@@ -1126,6 +1139,22 @@ export default function GestionReservas() {
         ))}
       </div>
 
+      {/* Buscador: para no tener que bajar y bajar */}
+      {filtro !== 'comprobantes' && (
+        <div style={{ position:'relative', marginBottom:'1.1rem', maxWidth:460 }}>
+          <i className="bi bi-search" style={{ position:'absolute', left:14, top:'50%', transform:'translateY(-50%)', color:'var(--jordyn-muted)' }}></i>
+          <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar por nombre, teléfono, cédula o número…"
+            type="search" aria-label="Buscar reservas"
+            style={{ width:'100%', padding:'11px 40px 11px 38px', borderRadius:12, fontSize:'.9rem', border:'1.5px solid var(--jordyn-border)', background:'#fff', color:'var(--jordyn-text)', outline:'none' }} />
+          {busca && (
+            <button onClick={() => setBusca('')} aria-label="Limpiar búsqueda"
+              style={{ position:'absolute', right:8, top:'50%', transform:'translateY(-50%)', border:'none', background:'transparent', color:'var(--jordyn-muted)', fontSize:'1.1rem', cursor:'pointer', padding:4 }}>
+              <i className="bi bi-x-circle-fill"></i>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Rifa: como en Caja, se elige una para ver solo lo suyo */}
       {!loading && rifasVista.length > 1 && (
         <div style={{ display:'flex', gap:8, marginBottom:'1.1rem', flexWrap:'wrap', alignItems:'center' }}>
@@ -1146,7 +1175,12 @@ export default function GestionReservas() {
         </div>
       )}
 
-      {filtro === 'apartado' && <RecordatoriosApartados />}
+      {filtro === 'apartado' && !qTexto && <RecordatoriosApartados />}
+      {qTexto && filtro !== 'comprobantes' && !loading && (
+        <div style={{ fontSize:'.78rem', color:'var(--jordyn-muted)', marginBottom:'.8rem', fontWeight:600 }}>
+          {totalItems} resultado{totalItems === 1 ? '' : 's'} para «{busca.trim()}»
+        </div>
+      )}
 
       {filtro === 'comprobantes' ? (
         <ArchivoComprobantes />
@@ -1237,7 +1271,9 @@ export default function GestionReservas() {
           <div style={{ fontSize:'3rem', marginBottom:'.75rem' }}>📭</div>
           <div style={{ fontWeight:800, fontSize:'1.1rem', color:'var(--jordyn-text)', marginBottom:4 }}>Sin reservas</div>
           <div style={{ fontSize:'.82rem', color:'var(--jordyn-muted)' }}>
-            {filtro === 'apartado'
+            {qTexto
+              ? `Nadie coincide con «${busca.trim()}» en esta pestaña. Prueba en otra pestaña o revisa cómo está escrito.`
+              : filtro === 'apartado'
               ? 'Nadie tiene números apartados sin pagar. Aparecen aquí cuando un cliente aparta en una rifa con pago diferido.'
               : 'No hay reservas con el filtro seleccionado'}
           </div>
