@@ -1332,7 +1332,7 @@ function ModalReserva({ rifa, numeros: numerosRaw, onClose, onSuccess }) {
 
   const [step,       setStep]     = useState(1);
   const [paso,       setPaso]     = useState('datos');   // dentro del paso 1: 'datos' → 'pago'
-  const [form,       setForm]     = useState({ nombre:'', cedula:'', correo:'', codPais:'+58', telefono:'', metodo_pago:'', pagador:'', referencia:'' });
+  const [form,       setForm]     = useState({ nombre:'', codPais:'+58', telefono:'', metodo_pago:'', pagador:'', referencia:'' });
   const [copiadoTodo, setCopiadoTodo] = useState(false);
   const [imagen,     setImagen]   = useState(null);
   const [imgB64,     setImgB64]   = useState('');
@@ -1385,9 +1385,7 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
   // Paso "Tus datos" → "Método de pago"
   const validarDatos = () => {
     if (form.nombre.trim().length < 3) { setError('Escribe tu nombre y apellido'); return false; }
-    if (form.cedula.trim().length < 5) { setError('Escribe tu cédula'); return false; }
     if (form.telefono.replace(/\D/g,'').length < 7) { setError('Escribe tu WhatsApp: por ahí te llega tu ticket'); return false; }
-    if (form.correo.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.correo.trim())) { setError('El correo electrónico no tiene un formato válido'); return false; }
     setError(''); return true;
   };
   const irAPago = () => { if (validarDatos()) { setPaso('pago'); setTimeout(() => document.getElementById('compra-arriba')?.scrollIntoView({ behavior:'smooth', block:'start' }), 50); } };
@@ -1404,15 +1402,10 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
 
   const handleEnviar = async () => {
     if (!form.nombre.trim()) { setError('Ingresa tu nombre completo'); return; }
-    if (!form.cedula.trim()) { setError('La cédula es obligatoria'); return; }
     if (apartar && form.telefono.replace(/\D/g,'').length < 7) { setError('Escribe tu WhatsApp: por ahí te recordamos el pago y te llega tu ticket'); return; }
     if (!apartar && METODOS_PAGO[form.metodo_pago]?.pedir_titular && form.pagador.trim().length < 3) { setError(`Escribe el nombre de la persona que envió el pago por ${form.metodo_pago}`); return; }
     if (!apartar && !form.metodo_pago) { setError('Elige con qué vas a pagar'); return; }
     if (!apartar && !imgB64) { setError('El comprobante de pago es obligatorio'); return; }
-    // Validar correo solo si fue ingresado
-    if (form.correo.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.correo.trim())) {
-      setError('El correo electrónico no tiene un formato válido'); return;
-    }
     if (!acepta) { setError('Debes aceptar los Términos y Condiciones y la Política de Privacidad'); return; }
     setError(''); setSending(true);
     try {
@@ -1420,8 +1413,6 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
         rifa_id:            rifa.id,
         numeros,
         nombre_cliente:     form.nombre.trim(),
-        cedula:             form.cedula.trim(),
-        correo:             form.correo.trim() || undefined,
         telefono:           telefonoFull,
         ...(apartar
           ? { apartar: true }
@@ -1546,10 +1537,6 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
                 <label className="pub-label">Nombre y apellido *</label>
                 <input className="pub-input" value={form.nombre} onChange={e => upd('nombre', e.target.value)} placeholder="Ej: Juan Pérez" autoComplete="name" autoFocus />
 
-                <label className="pub-label" style={{ marginTop:14 }}>Cédula *</label>
-                <input className="pub-input" value={form.cedula} onChange={e => upd('cedula', e.target.value.replace(/\D/g,'').slice(0,15))}
-                  placeholder="Ej: 12345678" type="tel" inputMode="numeric" />
-
                 <label className="pub-label" style={{ marginTop:14 }}>WhatsApp *</label>
                 <div className="phone-row">
                   <select className="phone-select" value={form.codPais} onChange={e => upd('codPais', e.target.value)} aria-label="Código de país">
@@ -1560,10 +1547,6 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
                     placeholder="4121234567" type="tel" autoComplete="tel-national" />
                 </div>
                 <div style={{ fontSize:'.7rem', color:`${DARK}77`, marginTop:5 }}>Por aquí te llega tu ticket{apartar ? ' y te recordamos el pago' : ''}.</div>
-
-                <label className="pub-label" style={{ marginTop:14 }}>Correo electrónico <span style={{ fontSize:'.6rem', color:'#aaa', fontWeight:500, textTransform:'none' }}>(opcional)</span></label>
-                <input className="pub-input" value={form.correo} onChange={e => upd('correo', e.target.value.trim())}
-                  placeholder="ejemplo@correo.com" type="email" inputMode="email" autoCapitalize="none" autoComplete="email" />
               </div>
 
               {apartar && (
@@ -1822,13 +1805,13 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
 
 /* ═══════════════════════════════════════════════════════════
    MIS APARTADOS — pagar los números que se apartaron sin pagar
-   1) El cliente se identifica con su WhatsApp y cédula
+   1) El cliente se identifica con su WhatsApp
    2) Ve sus números apartados y hasta cuándo puede pagar
    3) Elige el método, paga y sube el comprobante
 ═══════════════════════════════════════════════════════════ */
 function ModalMisApartados({ onClose, onPagado }) {
   const [paso,     setPaso]     = useState('buscar');   // buscar | lista | pagar | listo
-  const [form,     setForm]     = useState({ codPais:'+58', telefono:'', cedula:'' });
+  const [form,     setForm]     = useState({ codPais:'+58', telefono:'' });
   const [grupos,   setGrupos]   = useState([]);
   const [sel,      setSel]      = useState(null);
   const [metodo,   setMetodo]   = useState('');
@@ -1846,10 +1829,10 @@ function ModalMisApartados({ onClose, onPagado }) {
   const upd = (k, v) => setForm(p => ({ ...p, [k]: v }));
 
   const buscar = async () => {
-    if (form.telefono.replace(/\D/g,'').length < 7 || form.cedula.length < 5) { setError('Escribe el WhatsApp y la cédula con los que apartaste'); return; }
+    if (form.telefono.replace(/\D/g,'').length < 7) { setError('Escribe el WhatsApp con el que apartaste'); return; }
     setError(''); setCargando(true);
     try {
-      const r = await API.get('/publico/apartados', { params: { telefono: telefonoFull, cedula: form.cedula } });
+      const r = await API.get('/publico/apartados', { params: { telefono: telefonoFull } });
       setGrupos(r.data || []);
       setPaso('lista');
     } catch (e) { setError(e.response?.data?.error || 'No se pudo consultar, intenta de nuevo'); }
@@ -1881,7 +1864,7 @@ function ModalMisApartados({ onClose, onPagado }) {
     if (!imgB64) { setError('Sube la captura del comprobante'); return; }
     setError(''); setCargando(true);
     try {
-      const r = await API.post('/publico/apartados/pagar', { rifa_id: sel.rifa_id, telefono: telefonoFull, cedula: form.cedula, metodo_pago: metodo, comprobante_base64: imgB64, monto: montoPago, pagador: pagador.trim() || undefined });
+      const r = await API.post('/publico/apartados/pagar', { rifa_id: sel.rifa_id, telefono: telefonoFull, metodo_pago: metodo, comprobante_base64: imgB64, monto: montoPago, pagador: pagador.trim() || undefined });
       setMensajeOk(r.data?.mensaje || '');
       setPaso('listo');
       onPagado?.();
@@ -1909,7 +1892,7 @@ function ModalMisApartados({ onClose, onPagado }) {
           {paso === 'buscar' && (
             <div style={{ animation:'fadeUp .25s ease' }}>
               <p style={{ fontSize:'.86rem', color:`${DARK}99`, lineHeight:1.6, marginBottom:18 }}>
-                Escribe el WhatsApp y la cédula con los que apartaste y te mostramos tus números.
+                Escribe el WhatsApp con el que apartaste y te mostramos tus números.
               </p>
               <div style={{ marginBottom:14 }}>
                 <label className="pub-label">WhatsApp</label>
@@ -1917,13 +1900,9 @@ function ModalMisApartados({ onClose, onPagado }) {
                   <select className="phone-select" value={form.codPais} onChange={e => upd('codPais', e.target.value)} aria-label="Código de país">
                     {PAISES.map(p => <option key={p.code} value={p.code}>{p.flag} {p.code}</option>)}
                   </select>
-                  <input className="pub-input" value={form.telefono} onChange={e => upd('telefono', e.target.value.replace(/\D/g,'').slice(0,12))} placeholder="Número sin código" type="tel" autoFocus />
+                  <input className="pub-input" value={form.telefono} onChange={e => upd('telefono', e.target.value.replace(/\D/g,'').slice(0,12))} placeholder="Número sin código" type="tel" autoFocus
+                    onKeyDown={e => e.key === 'Enter' && buscar()} />
                 </div>
-              </div>
-              <div style={{ marginBottom:18 }}>
-                <label className="pub-label">Cédula</label>
-                <input className="pub-input" value={form.cedula} onChange={e => upd('cedula', e.target.value.replace(/\D/g,'').slice(0,15))} placeholder="Ej: 12345678" type="tel" inputMode="numeric"
-                  onKeyDown={e => e.key === 'Enter' && buscar()} />
               </div>
             </div>
           )}

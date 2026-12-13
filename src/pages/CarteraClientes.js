@@ -9,10 +9,29 @@
 //     venta del dueño); "Traer clientes anteriores" carga el histórico sin repetir.
 //   - "Enviarme una prueba" manda el mensaje solo al teléfono de Jordyn.
 // ============================================================
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import Layout from '../components/Layout';
 import API from '../services/api';
 import { toast } from 'react-toastify';
+
+// Variables que se llenan solas al salir cada mensaje (con su explicación)
+const VARIABLES = [
+  ['nombre', 'Nombre del cliente'],
+  ['rifa', 'Nombre de la rifa'],
+  ['premio', 'Premio'],
+  ['fecha', 'Fecha del sorteo'],
+  ['hora', 'Hora del sorteo'],
+  ['cuando', 'Hoy / Mañana / El sábado'],
+  ['precio', 'Valor del ticket'],
+  ['precio_bs', 'Valor del ticket en Bs'],
+  ['tasa', 'Tasa Bs'],
+  ['tasa_pesos', 'Dólar por Zelle'],
+  ['tasa_efectivo', 'Dólar en efectivo'],
+  ['cuentas', 'Cuentas para pagar'],
+  ['cantidad', 'Cuántos números quedan'],
+  ['disponibles', 'Lista de números disponibles'],
+];
+const CLAVE_MENSAJE = 'cartera_mensaje';
 
 const fmtFecha = (f) => {
   if (!f) return '—';
@@ -42,9 +61,11 @@ export default function CarteraClientes() {
   // Formulario de envío
   const [rifaId, setRifaId] = useState('');
   const [mensaje, setMensaje] = useState('');
+  const [mensajeDefecto, setMensajeDefecto] = useState('');
   const [tamano, setTamano] = useState(25);
   const [soloCompradores, setSoloCompradores] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const mensajeRef = useRef(null);
   const [telPrueba, setTelPrueba] = useState(() => localStorage.getItem('cartera_tel_prueba') || '');
   const [probando, setProbando] = useState(false);
   const [trayendo, setTrayendo] = useState(false);
@@ -80,7 +101,8 @@ export default function CarteraClientes() {
           API.get('/clientes/defecto'),
           API.get('/rifas'),
         ]);
-        setMensaje(def.data.mensaje);
+        setMensaje(localStorage.getItem(CLAVE_MENSAJE) || def.data.mensaje);
+        setMensajeDefecto(def.data.mensaje);
         setTamano(def.data.tamano || 25);
         const activas = (rifasR.data || []).filter((x) => x.activa);
         setRifas(activas);
@@ -143,16 +165,26 @@ export default function CarteraClientes() {
   };
 
   const usaDisponibles = /\{disponibles\}/i.test(mensaje);
+  const usaRifa = /\{(?!nombre\})\w+\}/i.test(mensaje);
 
-  const insertarDisponibles = () => {
-    if (usaDisponibles) return;
-    setMensaje((m) => `${m.trim()}\n\n🔢 *Números disponibles:*\n{disponibles}`);
+  // Lo que escribe Jordyn se queda guardado para la próxima vez
+  useEffect(() => { if (mensaje) localStorage.setItem(CLAVE_MENSAJE, mensaje); }, [mensaje]);
+
+  // Pone la variable donde está el cursor
+  const insertarVariable = (v) => {
+    const ta = mensajeRef.current;
+    const texto = v === 'disponibles' ? '\n🔢 *Números disponibles:*\n{disponibles}' : `{${v}}`;
+    if (!ta) { setMensaje((m) => m + texto); return; }
+    const ini = ta.selectionStart ?? mensaje.length;
+    const fin = ta.selectionEnd ?? mensaje.length;
+    setMensaje(mensaje.slice(0, ini) + texto + mensaje.slice(fin));
+    setTimeout(() => { ta.focus(); ta.selectionStart = ta.selectionEnd = ini + texto.length; }, 0);
   };
 
   const enviarPrueba = async () => {
     if (telPrueba.replace(/\D/g, '').length < 10) { toast.error('Escribe tu teléfono para la prueba'); return; }
     if (!mensaje.trim() && !rifa) { toast.error('Escribe un mensaje o elige una rifa'); return; }
-    if (usaDisponibles && !rifa) { toast.error('Elige la rifa para poner sus números disponibles'); return; }
+    if (usaRifa && !rifa) { toast.error('Elige la rifa: el mensaje usa datos de la rifa'); return; }
     setProbando(true);
     try {
       localStorage.setItem('cartera_tel_prueba', telPrueba);
@@ -171,7 +203,7 @@ export default function CarteraClientes() {
   const enviarTanda = async () => {
     if (!resumen?.conectado) { toast.error('WhatsApp no está conectado'); return; }
     if (!mensaje.trim() && !rifa) { toast.error('Escribe un mensaje o elige una rifa'); return; }
-    if (usaDisponibles && !rifa) { toast.error('Elige la rifa para poner sus números disponibles'); return; }
+    if (usaRifa && !rifa) { toast.error('Elige la rifa: el mensaje usa datos de la rifa'); return; }
     const cuantos = Math.min(resumen?.proxima_tanda?.length || 0, tamano);
     if (!cuantos) { toast.info('No hay clientes a quién enviar en esta vuelta'); return; }
     if (!window.confirm(`Se va a enviar a ${cuantos} cliente(s) de la vuelta #${resumen?.vuelta}. Van a goteo por la cola anti-bloqueo. ¿Continuar?`)) return;
@@ -235,18 +267,35 @@ export default function CarteraClientes() {
           </div>
 
           <div style={{ marginBottom: 12 }}>
-            <label style={{ fontSize: '.72rem', fontWeight: 700, color: 'var(--jordyn-muted)' }}>MENSAJE · variables: {'{nombre}'} {'{rifa}'} {'{disponibles}'}</label>
-            <textarea value={mensaje} onChange={(e) => setMensaje(e.target.value)} rows={3}
+            <label style={{ fontSize: '.72rem', fontWeight: 700, color: 'var(--jordyn-muted)' }}>MENSAJE · toca un dato para agregarlo donde está el cursor</label>
+            <textarea ref={mensajeRef} value={mensaje} onChange={(e) => setMensaje(e.target.value)} rows={9}
               style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }} />
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
-              <button type="button" onClick={insertarDisponibles} disabled={usaDisponibles}
-                className="btn-jordyn-outline" style={{ padding: '4px 10px', fontSize: '.72rem', fontWeight: 700 }}>
-                <i className={`bi ${usaDisponibles ? 'bi-check-lg' : 'bi-123'} me-1`}></i>
-                {usaDisponibles ? 'Números disponibles incluidos' : 'Agregar números disponibles'}
-              </button>
-              <span style={{ fontSize: '.7rem', color: 'var(--jordyn-muted)' }}>
-                {'{disponibles}'} = los libres de la rifa elegida, igual que en la página. Se ponen al momento de salir cada mensaje.
-              </span>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+              {VARIABLES.map(([v, desc]) => {
+                const puesta = new RegExp(`\\{${v}\\}`, 'i').test(mensaje);
+                return (
+                  <button key={v} type="button" onClick={() => insertarVariable(v)} title={`{${v}}`}
+                    disabled={v === 'disponibles' && usaDisponibles}
+                    style={{
+                      padding: '3px 10px', borderRadius: 20, fontSize: '.7rem', fontWeight: 700, cursor: 'pointer',
+                      border: `1px solid ${puesta ? 'var(--jordyn-primary)' : 'var(--jordyn-border2)'}`,
+                      background: puesta ? 'rgba(10,191,188,.12)' : 'var(--jordyn-bg)',
+                      color: puesta ? 'var(--jordyn-primary)' : 'var(--jordyn-text)',
+                    }}>
+                    {puesta && <i className="bi bi-check-lg me-1"></i>}{desc}
+                  </button>
+                );
+              })}
+              {mensajeDefecto && mensaje !== mensajeDefecto && (
+                <button type="button" onClick={() => setMensaje(mensajeDefecto)}
+                  style={{ padding: '3px 10px', borderRadius: 20, fontSize: '.7rem', fontWeight: 700, cursor: 'pointer',
+                    border: '1px dashed var(--jordyn-border2)', background: 'transparent', color: 'var(--jordyn-muted)' }}>
+                  <i className="bi bi-arrow-counterclockwise me-1"></i>Mensaje original
+                </button>
+              )}
+            </div>
+            <div style={{ fontSize: '.7rem', color: 'var(--jordyn-muted)', marginTop: 6 }}>
+              <i className="bi bi-magic"></i> Los datos salen solos de la rifa elegida y se ponen al momento de salir cada mensaje (los números disponibles, igual que en la página). Usa «Enviarme una prueba» para ver cómo queda.
             </div>
             <div style={{ fontSize: '.7rem', color: 'var(--jordyn-muted)', marginTop: 4 }}>
               <i className="bi bi-info-circle"></i> Se le agrega automáticamente: <i>«Responde NO si no quieres recibir más información.»</i>
