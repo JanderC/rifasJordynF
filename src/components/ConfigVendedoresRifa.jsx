@@ -220,10 +220,11 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
     if (fila.imagen && momento === 'dia') delete fila.imagen;   // de cuando había una sola
     onChange({ imagenes_ubicacion: [...imagenes.filter((x) => x.ubicacion !== u), fila] });
   };
-  // La misma imagen para TODAS las ciudades (y «las demás») en un solo momento, de una vez
+  // La misma imagen para TODAS las ciudades en un solo momento, de una vez
+  // («las demás» ya no se muestra: quien no tiene imagen de su ciudad recibe la de la rifa)
   const subirATodas = (momento, url) => {
     const mapa = new Map(imagenes.map((x) => [x.ubicacion, x]));
-    for (const u of [...ciudades, DEMAS]) {
+    for (const u of ciudades) {
       const fila = { ...(mapa.get(u) || {}), ubicacion: u, [momento]: url };
       if (!url) delete fila[momento];
       if (fila.imagen && momento === 'dia') delete fila.imagen;
@@ -231,6 +232,7 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
     }
     onChange({ imagenes_ubicacion: [...mapa.values()] });
   };
+  const conDatosDemas = Object.keys(filaDe(DEMAS)).some((k) => k !== 'ubicacion' && filaDe(DEMAS)[k]);
   const ciudades = [...new Set([...ubicaciones.map((u) => u.ubicacion), ...(stats?.ubicaciones || []), ...imagenes.map((x) => x.ubicacion).filter((u) => u !== DEMAS)])].sort();
   const sorteo = fechaSorteo ? String(fechaSorteo).slice(0, 10) : null;
   const desde = hoyVE();
@@ -368,9 +370,10 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
         </div>
         {ciudades.length > 0 && <SubirTodas fechaSorteo={fechaSorteo} onSubir={subirATodas} />}
         {ciudades.map((u) => fila(u, u))}
-        {fila(DEMAS, ciudades.length ? 'Las demás ciudades' : 'Todos los vendedores')}
+        {/* «Las demás ciudades» solo sale si no hay ciudades o si ya tenía algo puesto (para poder quitarlo) */}
+        {(!ciudades.length || conDatosDemas) && fila(DEMAS, ciudades.length ? 'Las demás ciudades' : 'Todos los vendedores')}
         {!ciudades.length && <div style={{ fontSize: '.68rem', color: '#a07000', marginTop: 4 }}>Para separar por ciudad, ponle la ciudad a cada vendedor en Vendedores.</div>}
-        {stats?.sin_ubicacion > 0 && <div style={{ fontSize: '.68rem', color: '#a07000', marginTop: 4 }}>{stats.sin_ubicacion} vendedor{stats.sin_ubicacion === 1 ? '' : 'es'} de esta rifa sin ciudad: reciben la de «las demás».</div>}
+        {ciudades.length > 0 && stats?.sin_ubicacion > 0 && <div style={{ fontSize: '.68rem', color: '#a07000', marginTop: 4 }}>{stats.sin_ubicacion} vendedor{stats.sin_ubicacion === 1 ? '' : 'es'} de esta rifa sin ciudad: {conDatosDemas ? 'reciben la de «las demás».' : 'reciben la imagen de la rifa.'}</div>}
       </div>
 
       <div style={caja}>
