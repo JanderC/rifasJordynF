@@ -1,7 +1,8 @@
 // ============================================================
 //  AvisoPlan.jsx — Aviso del plan contratado
 //  Sale donde se hacen envíos masivos (cartera, vendedores, recordatorios)
-//  cuando el plan no los permite o ya se llegó al tope del día.
+//  cuando el plan no los permite o ya se llegó al tope del día, y en la
+//  conexión de WhatsApp cuando el plan no incluye WhatsApp (tipo="whatsapp").
 //  El plan lo cambia el administrador del sistema (no se cambia desde aquí).
 // ============================================================
 import React, { useEffect, useState } from 'react';
@@ -23,10 +24,15 @@ export function usePlan() {
 export default function AvisoPlan({ tipo = 'mensajes', style }) {
   const plan = usePlan();
   if (!plan) return null;
-  const sinMensajes = plan.bloqueado || plan.usados_hoy >= plan.masivosDia;
-  const sinSesiones = tipo === 'sesiones' && plan.sesiones < 2;
+  const sinWhatsApp = plan.whatsapp === false;
+  const sinMensajes = sinWhatsApp || plan.bloqueado || plan.usados_hoy >= plan.masivosDia;
+  const sinSesiones = sinWhatsApp || plan.sesiones < 2;
   if (tipo === 'mensajes' && !sinMensajes) return null;
   if (tipo === 'sesiones' && !sinSesiones) return null;
+  if (tipo === 'whatsapp' && !sinWhatsApp) return null;
+  const titulo = sinWhatsApp
+    ? 'No se pueden enviar mensajes hasta actualizar tu plan'
+    : tipo === 'sesiones' ? 'Tu plan incluye 1 sesión vinculada' : 'Límite de mensajes alcanzado';
 
   return (
     <div role="alert" style={{
@@ -36,7 +42,7 @@ export default function AvisoPlan({ tipo = 'mensajes', style }) {
       <i className="bi bi-lock-fill" style={{ color: '#e5484d', fontSize: '1.25rem', lineHeight: 1 }}></i>
       <div style={{ fontSize: '.8rem', color: 'var(--jordyn-text)', lineHeight: 1.5 }}>
         <div style={{ fontWeight: 900, fontSize: '.88rem', color: '#c62828' }}>
-          {tipo === 'sesiones' ? 'Tu plan incluye 1 sesión vinculada' : 'Límite de mensajes alcanzado'}
+          {titulo}
         </div>
         <div><b>Actualiza tu plan</b> y obtienes:</div>
         <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 4, fontWeight: 700 }}>

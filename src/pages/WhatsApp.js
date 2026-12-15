@@ -15,6 +15,7 @@ import ConfigBot from '../components/whatsapp/ConfigBot';
 import GrupoWhatsApp from '../components/whatsapp/GrupoWhatsApp';
 import ResultadosSorteos from '../components/whatsapp/ResultadosSorteos';
 import NumeroPersonal from '../components/whatsapp/NumeroPersonal';
+import AvisoPlan from '../components/AvisoPlan';
 import { toast } from 'react-toastify';
 
 const API_BASE = process.env.REACT_APP_API_URL || 'https://rifasjordynb-production.up.railway.app';
@@ -178,6 +179,20 @@ function TabConexion() {
     <Card><div style={{ color: '#e63946', fontWeight: 700 }}>
       <i className="bi bi-shield-lock me-2"></i>Tu sesión no tiene permiso para gestionar WhatsApp. Vuelve a iniciar sesión como dueño.
     </div></Card>
+  );
+
+  // El plan no incluye WhatsApp: el número está desvinculado y no se puede vincular
+  if (est === 'bloqueado') return (
+    <div style={{ maxWidth: 560 }}>
+      <Card>
+        <CardTitle icon="bi-wifi">Estado de la conexión</CardTitle>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 20, padding: '6px 14px', fontSize: '0.82rem', fontWeight: 700, marginBottom: 14,
+          background: 'rgba(230,57,70,.08)', color: '#e63946', border: '1px solid rgba(230,57,70,.25)' }}>
+          <i className="bi bi-lock-fill"></i>Desvinculado
+        </span>
+        <AvisoPlan tipo="whatsapp" style={{ marginBottom: 0 }} />
+      </Card>
+    </div>
   );
 
   return (
