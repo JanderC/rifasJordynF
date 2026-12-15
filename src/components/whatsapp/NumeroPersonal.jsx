@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import API from '../../services/api';
 import { toast } from 'react-toastify';
+import AvisoPlan from '../AvisoPlan';
 
 const ORO = '#c9a227';
 const fmtCodigo = (c) => (c && c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : c || '');
@@ -69,6 +70,7 @@ export default function NumeroPersonal() {
 
   return (
     <div style={{ maxWidth: 760 }}>
+      <AvisoPlan tipo="sesiones" />
       {/* ── Encabezado premium ── */}
       <div style={{ borderRadius: 18, padding: '1.4rem 1.25rem', marginBottom: 16, color: '#fff', position: 'relative', overflow: 'hidden',
         background: 'linear-gradient(135deg,#0f1c2b 0%,#1b2f45 55%,#0b4f4a 100%)', boxShadow: '0 10px 30px rgba(11,40,60,.25)' }}>

@@ -13,6 +13,7 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import Layout from '../components/Layout';
 import API from '../services/api';
 import { toast } from 'react-toastify';
+import AvisoPlan from '../components/AvisoPlan';
 
 // Variables que se llenan solas al salir cada mensaje (con su explicación)
 const VARIABLES = [
@@ -231,6 +232,7 @@ export default function CarteraClientes() {
   return (
     <Layout title="Cartera de clientes">
       <div style={{ padding: '0 clamp(12px, 3vw, 28px) 40px', maxWidth: 1100, margin: '0 auto' }}>
+        <AvisoPlan />
 
         {/* ── Resumen ── */}
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 18 }}>

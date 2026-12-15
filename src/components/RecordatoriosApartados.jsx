@@ -7,6 +7,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import API from '../services/api';
 import { toast } from 'react-toastify';
+import AvisoPlan from './AvisoPlan';
 
 const TZ = 'America/Caracas';
 const fmtMomento = (iso) => new Date(iso).toLocaleString('es-VE', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: TZ });
@@ -147,6 +148,7 @@ export default function RecordatoriosApartados() {
   if (!datos || !datos.rifas.length) return null;
   return (
     <div style={{ marginBottom: 16 }}>
+      <AvisoPlan />
       <div style={{ fontWeight: 800, fontSize: '.92rem', color: 'var(--jordyn-text)', marginBottom: 2 }}>
         <i className="bi bi-bell-fill me-1" style={{ color: '#7c3aed' }}></i>Recordatorios de pago
       </div>

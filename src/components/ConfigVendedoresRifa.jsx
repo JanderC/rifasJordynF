@@ -10,6 +10,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import API from '../services/api';
 import { toast } from 'react-toastify';
 import { useUbicaciones } from './CampoUbicacion';
+import AvisoPlan from './AvisoPlan';
 
 const DEMAS = '*';
 const MAX_MB = 8;
@@ -363,6 +364,7 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
 
   return (
     <div>
+      <AvisoPlan />
       <div style={caja}>
         <div style={{ fontWeight: 800, fontSize: '.86rem' }}>Imágenes por ciudad</div>
         <div style={{ fontSize: '.68rem', color: 'var(--jordyn-muted)', marginBottom: 4, lineHeight: 1.4 }}>

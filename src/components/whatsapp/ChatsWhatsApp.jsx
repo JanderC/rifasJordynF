@@ -177,6 +177,7 @@ export default function ChatsWhatsApp() {
   const [activo, setActivo] = useState(null);           // jid
   const [mensajes, setMensajes] = useState([]);
   const [hayMas, setHayMas] = useState(false);
+  const [historialLimitado, setHistorialLimitado] = useState(false);   // plan básico: solo los últimos 7 días
   const [cargandoMsgs, setCargandoMsgs] = useState(false);
   const [resaltadoId, setResaltadoId] = useState(null);
   const [nuevosAbajo, setNuevosAbajo] = useState(0);
@@ -302,6 +303,7 @@ export default function ChatsWhatsApp() {
       if (activoRef.current !== jid) return;
       setMensajes(r.data.mensajes);
       setHayMas(r.data.hayMas);
+      setHistorialLimitado(!!r.data.historial_limitado);
       requestAnimationFrame(() => (alrededor ? irAMensaje(alrededor) : irAlFinal()));
     } catch (_) { toast.error('No se pudieron cargar los mensajes'); }
     finally { setCargandoMsgs(false); }
@@ -322,6 +324,22 @@ export default function ChatsWhatsApp() {
       requestAnimationFrame(() => { el.scrollTop = el.scrollHeight - altoAntes; });
     } finally { setCargandoMsgs(false); }
   }, [activo, hayMas, cargandoMsgs, mensajes]);
+
+  // Respaldo de mensajes (plan premium): la conversación completa en un .txt
+  const descargarRespaldo = async () => {
+    if (!activo) return;
+    try {
+      const r = await API.get(`/wa-chat/chats/${enc(activo)}/exportar`, { responseType: 'blob' });
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `chat-${String(chatActivo?.nombre_guardado || chatActivo?.nombre || chatActivo?.telefono || 'whatsapp').replace(/[^\w-]+/g, '_')}.txt`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (e) {
+      toast.error(e.response?.status === 402 ? 'Límite de mensajes alcanzado. Actualiza tu plan para el respaldo de mensajes.' : 'No se pudo descargar el respaldo');
+    }
+  };
 
   const alHacerScroll = (e) => {
     const el = e.currentTarget;
@@ -763,6 +781,13 @@ export default function ChatsWhatsApp() {
             )}
 
             <div className="wac-mensajes" ref={msgsRef} onScroll={alHacerScroll}>
+              {!hayMas && !cargandoMsgs && mensajes.length > 0 && (
+                <div className="wac-cargar-mas" style={{ fontSize: '.72rem', color: 'var(--jordyn-muted)' }}>
+                  {historialLimitado
+                    ? <span><i className="bi bi-lock-fill me-1"></i>Tu plan muestra los últimos 7 días. <b>Actualiza tu plan</b> para ver todo el historial y descargar el respaldo de mensajes.</span>
+                    : <button onClick={descargarRespaldo}><i className="bi bi-download me-1"></i>Descargar respaldo del chat</button>}
+                </div>
+              )}
               {hayMas && (
                 <div className="wac-cargar-mas">
                   <button onClick={cargarAnteriores} disabled={cargandoMsgs}>{cargandoMsgs ? 'Cargando…' : 'Ver mensajes anteriores'}</button>
