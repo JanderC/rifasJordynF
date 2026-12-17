@@ -3528,7 +3528,17 @@ export default function GestionRifas() {
   const textoBusq = busqRifa.trim().toLowerCase();
   const rifasVista = rifas
     .filter((FILTROS_RIFAS.find(f => f[0] === filtroRifas) || FILTROS_RIFAS[0])[2])
-    .filter(r => !textoBusq || [r.nombre, r.premio, r.loteria_ref].some(v => String(v || '').toLowerCase().includes(textoBusq)));
+    .filter(r => !textoBusq || [r.nombre, r.premio, r.loteria_ref].some(v => String(v || '').toLowerCase().includes(textoBusq)))
+    // Las que juegan más pronto primero (hoy, mañana…) y las de más días al final;
+    // las que ya jugaron (o sin fecha) quedan de últimas, la más reciente primero
+    .map(r => ({ r, d: diasParaSorteo(r) }))
+    .sort((a, b) => {
+      const pa = a.d == null || a.d < 0, pb = b.d == null || b.d < 0;
+      if (pa !== pb) return pa ? 1 : -1;
+      if (a.d !== b.d) return pa ? (b.d ?? -1e9) - (a.d ?? -1e9) : a.d - b.d;
+      return String(a.r.hora_sorteo || '99').localeCompare(String(b.r.hora_sorteo || '99'));
+    })
+    .map(x => x.r);
   const resumenRifas = {
     activas:    rifasActivas.length,
     publicadas: rifasActivas.filter(r => r.publicada !== false).length,
