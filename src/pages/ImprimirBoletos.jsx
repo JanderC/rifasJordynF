@@ -194,6 +194,7 @@ export default function ImprimirBoletos() {
 
   // Selección
   const [vendedorId, setVendedorId]   = useState('');
+  const [busqueda, setBusqueda]       = useState('');   // buscador de vendedores (nombre, ciudad, cédula o número)
 
   // PDF
   const [generando, setGenerando]     = useState(false);
@@ -425,6 +426,22 @@ export default function ImprimirBoletos() {
   }, [rifaId]);
 
   // ── Vendedor seleccionado y sus números dedup ──
+  // Buscador: por nombre, ciudad o cédula (sin importar acentos ni mayúsculas); con
+  // solo dígitos también encuentra al vendedor que tiene ese número
+  const vendedoresFiltrados = useMemo(() => {
+    const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const q = norm(busqueda).trim();
+    if (!q) return vendedores;
+    const soloDigitos = /^\d+$/.test(q);
+    return vendedores.filter((v) => {
+      if ([v.vendedor_nombre, v.ubicacion, v.cedula].some((x) => norm(x).includes(q))) return true;
+      return soloDigitos && (v.numeros_fijos || []).some((n) => {
+        const num = String(n?.numero ?? n).trim();
+        return num === q || num.padStart(q.length, '0') === q || Number(num) === Number(q);
+      });
+    });
+  }, [vendedores, busqueda]);
+
   const vendedorActual = useMemo(
     () => vendedores.find(v => String(v.vendedor_id) === String(vendedorId)),
     [vendedores, vendedorId]
@@ -839,6 +856,19 @@ export default function ImprimirBoletos() {
             Vendedores ({vendedores.length})
           </h2>
 
+          {vendedores.length > 0 && (
+            <div style={{ position: 'relative', marginBottom: 10 }}>
+              <i className="bi bi-search" style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: '#999', fontSize: 13 }}></i>
+              <input
+                type="search"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder="Buscar vendedor, ciudad o número…"
+                style={{ width: '100%', boxSizing: 'border-box', padding: '9px 10px 9px 32px', borderRadius: 10, border: '1.5px solid #e0e0e0', fontSize: 13, fontFamily: 'inherit', outline: 'none' }}
+              />
+            </div>
+          )}
+
           {vendedores.length === 0 ? (
             <div style={S.emptyState}>
               <p style={{ color: '#888', fontSize: 13, margin: 0 }}>
@@ -847,7 +877,10 @@ export default function ImprimirBoletos() {
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {vendedores.map(v => {
+              {vendedoresFiltrados.length === 0 && (
+                <p style={{ color: '#888', fontSize: 13, margin: '4px 2px' }}>Ningún vendedor coincide con «{busqueda.trim()}».</p>
+              )}
+              {vendedoresFiltrados.map(v => {
                 const nums = dedupNumeros(v.numeros_fijos, digRifa);
                 const isSelected = String(v.vendedor_id) === String(vendedorId);
                 return (
