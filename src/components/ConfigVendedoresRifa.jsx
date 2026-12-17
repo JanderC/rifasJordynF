@@ -15,7 +15,7 @@ import AvisoPlan from './AvisoPlan';
 const DEMAS = '*';
 const MAX_MB = 8;
 const SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const VARIABLES = [['nombre', 'Nombre'], ['cuando', 'El sábado / Mañana / Hoy'], ['rifa', 'Rifa'], ['fecha', 'Fecha del sorteo'], ['precio', 'Valor del ticket'], ['precio_bs', 'Valor del ticket en Bs'], ['premio', 'Premio'], ['tasa', 'Tasa Bs'], ['tasa_pesos', 'Dólar por Zelle (pesos)'], ['tasa_efectivo', 'Dólar en efectivo (automático)'], ['tasa_bcv', 'Dólar BCV'], ['tasa_dolar', 'Bs por dólar'], ['cuentas', 'Cuentas'], ['cantidad', 'Cuántos números le quedan']];
+const VARIABLES = [['nombre', 'Nombre'], ['cuando', 'El sábado / Mañana / Hoy'], ['rifa', 'Rifa'], ['fecha', 'Fecha del sorteo'], ['precio', 'Valor del ticket'], ['precio_bs', 'Valor del ticket en Bs'], ['premio', 'Premio'], ['tasa', 'Tasa Bs'], ['tasa_pesos', 'Dólar por Zelle (pesos)'], ['tasa_efectivo', 'Dólar en efectivo (automático)'], ['tasa_bcv', 'Dólar BCV'], ['tasa_dolar', 'Bs por dólar'], ['cuentas', 'Cuentas'], ['cantidad', 'Cuántos números le quedan'], ['disponibles', 'Números disponibles']];
 const vacio = (c) => !c.activo && !c.mensaje && !c.fechas.length && !c.dias.length && !c.horas.length;
 // Fechas como 'AAAA-MM-DD' (hora de Venezuela)
 const hoyVE = () => new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10);
