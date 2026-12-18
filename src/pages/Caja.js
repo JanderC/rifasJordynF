@@ -210,6 +210,24 @@ export default function Caja() {
     } catch { toast.error('No se pudo guardar la cantidad de números'); }
   };
 
+  /* ── Cobrar por WhatsApp (sale por el número personal) ── */
+  const cobrarPorWhatsApp = async (v) => {
+    const deuda = calcDeuda(v);
+    if (deuda <= 0) return;
+    const cobrado = calcCobrado(v);
+    const primer = String(v.vendedor_nombre || '').trim().split(/\s+/)[0];
+    const texto =
+      `Hola ${primer} 👋 Te escribo por la rifa *${rifaActiva?.nombre || ''}*.\n\n` +
+      `Tienes pendiente por entregar: *${COP(deuda)}*\n` +
+      `(${v.total_numeros || 0} números · total ${COP(calcTotal(v))}${cobrado > 0 ? ` · ya entregaste ${COP(cobrado)}` : ''})\n\n` +
+      `Avísame cuando me lo puedas pasar 🙏`;
+    if (!window.confirm(`Se enviará a ${v.vendedor_nombre} desde tu número personal:\n\n${texto}`)) return;
+    try {
+      await API.post(`/caja/rifas/${rifaActiva.id}/vendedores/${v.vendedor_id}/cobrar-whatsapp`, { texto });
+      toast.success(`Cobro enviado a ${primer} por WhatsApp`);
+    } catch (e) { toast.error(e.response?.data?.error || 'No se pudo enviar'); }
+  };
+
   /* ── Toggle prioritario ── */
   const handleTogglePrioritario = async (v) => {
     try {
@@ -430,6 +448,7 @@ export default function Caja() {
                     onDetalle={() => setModalDetalle(v)}
                     onTogglePrioritario={() => handleTogglePrioritario(v)}
                     onEditarNumeros={nuevoTotal => handleEditarNumerosManual(v, nuevoTotal)}
+                    onCobrarWA={() => cobrarPorWhatsApp(v)}
                   />
                 ))}
               </div>
@@ -486,7 +505,7 @@ export default function Caja() {
 /* ════════════════════════════════════════════════════════════
    TARJETA VENDEDOR
 ════════════════════════════════════════════════════════════ */
-function TarjetaVendedor({ vendedor: v, precioPorNum, onAbono, onCuadrar, onDetalle, onTogglePrioritario, onEditarNumeros }) {
+function TarjetaVendedor({ vendedor: v, precioPorNum, onAbono, onCuadrar, onDetalle, onTogglePrioritario, onEditarNumeros, onCobrarWA }) {
   const total   = calcTotal(v);
   const cobrado = calcCobrado(v);
   const deuda   = calcDeuda(v);
@@ -599,6 +618,11 @@ function TarjetaVendedor({ vendedor: v, precioPorNum, onAbono, onCuadrar, onDeta
         {/* Acciones */}
         <div style={{ display: 'flex', gap: 6, flexShrink: 0, flexWrap: 'wrap', alignItems: 'center' }} onClick={e => e.stopPropagation()}>
           <button onClick={onAbono} style={S.btnAbono}><i className="bi bi-plus-circle" /> ABONAR</button>
+          {deuda > 0 && (
+            <button onClick={onCobrarWA} style={S.btnWA} title="Enviarle lo pendiente por WhatsApp desde tu número personal">
+              <i className="bi bi-whatsapp" /> COBRAR
+            </button>
+          )}
           <div style={S.checkGroup}>
             <div style={S.checkItem} onClick={onCuadrar}>
               <div style={{ ...S.checkbox, background: v.cuadrado ? 'linear-gradient(135deg,#059669,#06d6a0)' : 'var(--jordyn-bg2)', borderColor: v.cuadrado ? '#06d6a0' : 'var(--jordyn-border)' }}>
@@ -1362,6 +1386,7 @@ const S = {
   filtroBtn: { border: 'none', borderRadius: 6, padding: '4px 12px', cursor: 'pointer', fontFamily: "'Share Tech Mono',monospace", fontSize: '.6rem', fontWeight: 700, transition: 'all .15s', whiteSpace: 'nowrap' },
   countLabel: { fontFamily: "'Share Tech Mono',monospace", fontSize: '.58rem', color: 'var(--jordyn-muted)' },
   lista: { display: 'flex', flexDirection: 'column', gap: 10 },
+  btnWA: { background: 'linear-gradient(135deg,#128c7e,#25d366)', border: 'none', color: '#fff', borderRadius: 7, padding: '7px 12px', cursor: 'pointer', fontFamily: "'Share Tech Mono',monospace", fontSize: '.68rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(37,211,102,.25)' },
   btnAbono: { background: 'linear-gradient(135deg,#059669,#06d6a0)', border: 'none', color: '#fff', borderRadius: 7, padding: '7px 15px', cursor: 'pointer', fontFamily: "'Share Tech Mono',monospace", fontSize: '.68rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap', boxShadow: '0 2px 8px rgba(6,214,160,.25)' },
   checkGroup: { display: 'flex', alignItems: 'center', gap: 10, background: 'var(--jordyn-bg)', border: '1px solid var(--jordyn-border)', borderRadius: 8, padding: '5px 10px' },
   checkItem: { display: 'flex', alignItems: 'center', gap: 5, cursor: 'pointer', userSelect: 'none' },
