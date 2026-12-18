@@ -214,12 +214,16 @@ export default function Caja() {
   const cobrarPorWhatsApp = async (v) => {
     const deuda = calcDeuda(v);
     if (deuda <= 0) return;
-    const cobrado = calcCobrado(v);
     const primer = String(v.vendedor_nombre || '').trim().split(/\s+/)[0];
+    // Los números que vendió: los del cuadre (no los que tenía asignados)
+    const precio = Number(datos?.precio_boleto_efectivo) || 0;
+    const vendidos = v.cuadrado
+      ? (v.nums_cuadrados != null ? Number(v.nums_cuadrados)
+        : precio > 0 && v.monto_cuadrado != null ? Math.round(Number(v.monto_cuadrado) / precio) : Number(v.total_numeros || 0))
+      : Number(v.total_numeros || 0);
     const texto =
       `Hola ${primer} 👋 Te escribo por la rifa *${rifaActiva?.nombre || ''}*.\n\n` +
-      `Tienes pendiente por entregar: *${COP(deuda)}*\n` +
-      `(${v.total_numeros || 0} números · total ${COP(calcTotal(v))}${cobrado > 0 ? ` · ya entregaste ${COP(cobrado)}` : ''})\n\n` +
+      `Tienes pendiente por entregar *${COP(deuda)}* de ${vendidos} ${vendidos === 1 ? 'número vendido' : 'números vendidos'}.\n\n` +
       `Avísame cuando me lo puedas pasar 🙏`;
     if (!window.confirm(`Se enviará a ${v.vendedor_nombre} desde tu número personal:\n\n${texto}`)) return;
     try {
