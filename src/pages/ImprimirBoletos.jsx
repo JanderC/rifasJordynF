@@ -196,6 +196,12 @@ export default function ImprimirBoletos() {
   const [vendedorId, setVendedorId]   = useState('');
   const [busqueda, setBusqueda]       = useState('');
   const previewRef = useRef(null);
+  // Enviar por WhatsApp (desde el número personal): números elegidos de este vendedor
+  const [panelWA, setPanelWA]       = useState(false);
+  const [selWA, setSelWA]           = useState(() => new Set());
+  const [enviandoWA, setEnviandoWA] = useState(null);   // { hechos, total } mientras envía
+  const [avisoWA, setAvisoWA]       = useState(null);   // { ok, texto }
+  useEffect(() => { setSelWA(new Set()); setAvisoWA(null); setPanelWA(false); }, [vendedorId]);
   // Ancho disponible para la vista previa del boleto (para achicarlo en el celular)
   const [anchoPrev, setAnchoPrev] = useState(0);
   const observador = useRef(null);
@@ -766,6 +772,44 @@ export default function ImprimirBoletos() {
       }, 0);
       setGenerando(false);
       setProgreso(0);
+    }
+  }
+
+  // ── Enviar por WhatsApp: una imagen por ticket, sin texto, por el número personal ──
+  async function handleEnviarWA() {
+    const elegidos = numerosImprimir.filter(({ numero, serie }) => selWA.has(`${numero}-${serie}`));
+    if (!vendedorActual || !elegidos.length) return;
+    if (!window.confirm(`¿Enviar ${elegidos.length} ticket${elegidos.length === 1 ? '' : 's'} a ${vendedorActual.vendedor_nombre} por WhatsApp desde tu número personal?`)) return;
+    setAvisoWA(null);
+    setEnviandoWA({ hechos: 0, total: elegidos.length });
+    const fondo = design.bgPaper || '#ffffff';
+    const cont  = crearLienzoOculto(disW + 40, disH + 40, fondo);
+    const root  = createRoot(cont);
+    let hechos = 0;
+    try {
+      for (const { numero } of elegidos) {
+        root.render(<TicketEditable r={rifa} numero={numero} design={{ ...design, numBoleto: numero }} printMode={true} />);
+        await esperarRecursos(cont, 40);
+        const nodo = cont.querySelector('[data-ticket-canvas="true"]');
+        if (!nodo) throw new Error('No se encontró el lienzo del boleto');
+        // ~2× el tamaño del diseño: nítido en el teléfono y liviano para WhatsApp
+        const canvas = await capturarNodo(nodo, { dpi: 192, fondo });
+        const imagen = canvas.toDataURL('image/jpeg', 0.9);
+        await API.post(`/rifas/${rifaId}/vendedores/${vendedorActual.vendedor_id}/enviar-ticket-wa`, { imagen, numero });
+        hechos += 1;
+        setEnviandoWA({ hechos, total: elegidos.length });
+      }
+      setAvisoWA({ ok: true, texto: `✅ ${hechos} ticket${hechos === 1 ? '' : 's'} en camino a ${vendedorActual.vendedor_nombre}. Salen uno por uno con pausas (anti-bloqueo).` });
+      setSelWA(new Set());
+    } catch (err) {
+      const msg = err.response?.data?.error || err.message || 'No se pudo enviar';
+      setAvisoWA({ ok: false, texto: `${hechos ? `Se enviaron ${hechos}. ` : ''}${msg}` });
+    } finally {
+      setTimeout(() => {
+        try { root.unmount(); } catch (_) {}
+        destruirLienzoOculto(cont);
+      }, 0);
+      setEnviandoWA(null);
     }
   }
 
@@ -1669,7 +1713,53 @@ export default function ImprimirBoletos() {
                     ? `Generando… ${progreso}%`
                     : `⬇ Generar PDF (${numerosImprimir.length} boletos)`}
                 </button>
+                <button
+                  onClick={() => setPanelWA((x) => !x)}
+                  disabled={generando || !!enviandoWA || numerosImprimir.length === 0}
+                  style={{ ...S.btnWA, opacity: (generando || numerosImprimir.length === 0) ? 0.5 : 1 }}
+                >
+                  📲 Enviar por WhatsApp
+                </button>
               </div>
+
+              {/* Enviar por WhatsApp: elegir los números */}
+              {panelWA && (
+                <div style={S.waBox}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: 12, color: '#128c7e' }}>
+                      📲 Toca los tickets que le quieres enviar a {vendedorActual.vendedor_nombre}
+                    </strong>
+                    <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                      <button type="button" style={S.miniWA} onClick={() => setSelWA(new Set(numerosImprimir.map(({ numero, serie }) => `${numero}-${serie}`)))}>Todos</button>
+                      <button type="button" style={S.miniWA} onClick={() => setSelWA(new Set())}>Ninguno</button>
+                    </span>
+                  </div>
+                  <div style={S.numerosLista}>
+                    {numerosImprimir.map(({ numero, serie }) => {
+                      const k = `${numero}-${serie}`;
+                      const on = selWA.has(k);
+                      return (
+                        <button key={k} type="button" disabled={!!enviandoWA}
+                          onClick={() => setSelWA((prev) => { const n = new Set(prev); if (n.has(k)) n.delete(k); else n.add(k); return n; })}
+                          style={{ ...S.numeroChip, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, padding: '6px 10px',
+                            background: on ? '#25d366' : '#fff', color: on ? '#fff' : '#333', borderColor: on ? '#25d366' : '#ccc' }}>
+                          {on ? '✓ ' : ''}{numero}{serie ? ` ${serie}` : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
+                    <button type="button" onClick={handleEnviarWA} disabled={!selWA.size || !!enviandoWA}
+                      style={{ ...S.btnWA, marginLeft: 0, opacity: (!selWA.size || enviandoWA) ? 0.5 : 1 }}>
+                      {enviandoWA ? `Enviando… ${enviandoWA.hechos}/${enviandoWA.total}` : `Enviar ${selWA.size} ticket${selWA.size === 1 ? '' : 's'}`}
+                    </button>
+                    <span style={{ fontSize: 11, color: '#777' }}>Sale desde tu número personal, solo las imágenes (sin texto).</span>
+                  </div>
+                  {avisoWA && (
+                    <div style={{ marginTop: 10, fontSize: 12, fontWeight: 600, color: avisoWA.ok ? '#128c7e' : '#e53935' }}>{avisoWA.texto}</div>
+                  )}
+                </div>
+              )}
 
               {/* Barra de progreso */}
               {generando && (
@@ -1962,6 +2052,35 @@ const S = {
     fontSize: 16,
     fontWeight: 800,
     color: C.text,
+  },
+  btnWA: {
+    padding: '10px 18px',
+    background: 'linear-gradient(135deg, #128c7e, #25d366)',
+    border: 'none',
+    borderRadius: 8,
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: 700,
+    fontFamily: 'inherit',
+    cursor: 'pointer',
+    boxShadow: '0 2px 8px rgba(37,211,102,.3)',
+  },
+  waBox: {
+    background: '#f2fdf6',
+    border: '1.5px solid #9be7b8',
+    borderRadius: 10,
+    padding: '14px 18px',
+  },
+  miniWA: {
+    padding: '5px 12px',
+    border: '1px solid #9be7b8',
+    background: '#fff',
+    color: '#128c7e',
+    borderRadius: 6,
+    fontSize: 12,
+    fontWeight: 700,
+    cursor: 'pointer',
+    fontFamily: 'inherit',
   },
   btnGenerar: {
     marginLeft: 'auto',
