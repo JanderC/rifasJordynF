@@ -202,6 +202,9 @@ export default function ImprimirBoletos() {
   const [enviandoWA, setEnviandoWA] = useState(null);   // { hechos, total } mientras envía
   const [avisoWA, setAvisoWA]       = useState(null);   // { ok, texto }
   useEffect(() => { setSelWA(new Set()); setAvisoWA(null); setPanelWA(false); }, [vendedorId]);
+  // Compartir (menú del teléfono → WhatsApp a quien sea): imágenes ya preparadas
+  const [archivosCompartir, setArchivosCompartir] = useState(null);
+  useEffect(() => { setArchivosCompartir(null); }, [vendedorId, selWA]);
   // Ancho disponible para la vista previa del boleto (para achicarlo en el celular)
   const [anchoPrev, setAnchoPrev] = useState(0);
   const observador = useRef(null);
@@ -775,42 +778,102 @@ export default function ImprimirBoletos() {
     }
   }
 
-  // ── Enviar por WhatsApp: una imagen por ticket, sin texto, por el número personal ──
-  async function handleEnviarWA() {
-    const elegidos = numerosImprimir.filter(({ numero, serie }) => selWA.has(`${numero}-${serie}`));
-    if (!vendedorActual || !elegidos.length) return;
-    if (!window.confirm(`¿Enviar ${elegidos.length} ticket${elegidos.length === 1 ? '' : 's'} a ${vendedorActual.vendedor_nombre} por WhatsApp desde tu número personal?`)) return;
-    setAvisoWA(null);
-    setEnviandoWA({ hechos: 0, total: elegidos.length });
+  // Imagen (JPEG) de cada ticket elegido, con la plantilla actual.
+  // porCada(numero, serie, dataUrl, i) se llama al tener cada una.
+  async function generarImagenesTickets(elegidos, porCada) {
     const fondo = design.bgPaper || '#ffffff';
     const cont  = crearLienzoOculto(disW + 40, disH + 40, fondo);
     const root  = createRoot(cont);
-    let hechos = 0;
     try {
-      for (const { numero } of elegidos) {
+      for (let i = 0; i < elegidos.length; i++) {
+        const { numero, serie } = elegidos[i];
         root.render(<TicketEditable r={rifa} numero={numero} design={{ ...design, numBoleto: numero }} printMode={true} />);
         await esperarRecursos(cont, 40);
         const nodo = cont.querySelector('[data-ticket-canvas="true"]');
         if (!nodo) throw new Error('No se encontró el lienzo del boleto');
         // ~2× el tamaño del diseño: nítido en el teléfono y liviano para WhatsApp
         const canvas = await capturarNodo(nodo, { dpi: 192, fondo });
-        const imagen = canvas.toDataURL('image/jpeg', 0.9);
+        await porCada(numero, serie, canvas.toDataURL('image/jpeg', 0.9), i);
+      }
+    } finally {
+      setTimeout(() => {
+        try { root.unmount(); } catch (_) {}
+        destruirLienzoOculto(cont);
+      }, 0);
+    }
+  }
+  const ticketsElegidos = () => numerosImprimir.filter(({ numero, serie }) => selWA.has(`${numero}-${serie}`));
+
+  // ── Enviar por WhatsApp: una imagen por ticket, sin texto, por el número personal ──
+  async function handleEnviarWA() {
+    const elegidos = ticketsElegidos();
+    if (!vendedorActual || !elegidos.length) return;
+    if (!window.confirm(`¿Enviar ${elegidos.length} ticket${elegidos.length === 1 ? '' : 's'} a ${vendedorActual.vendedor_nombre} por WhatsApp desde tu número personal?`)) return;
+    setAvisoWA(null);
+    setEnviandoWA({ hechos: 0, total: elegidos.length });
+    let hechos = 0;
+    try {
+      await generarImagenesTickets(elegidos, async (numero, _serie, imagen) => {
         await API.post(`/rifas/${rifaId}/vendedores/${vendedorActual.vendedor_id}/enviar-ticket-wa`, { imagen, numero });
         hechos += 1;
         setEnviandoWA({ hechos, total: elegidos.length });
-      }
+      });
       setAvisoWA({ ok: true, texto: `✅ ${hechos} ticket${hechos === 1 ? '' : 's'} en camino a ${vendedorActual.vendedor_nombre}. Salen uno por uno con pausas (anti-bloqueo).` });
       setSelWA(new Set());
     } catch (err) {
       const msg = err.response?.data?.error || err.message || 'No se pudo enviar';
       setAvisoWA({ ok: false, texto: `${hechos ? `Se enviaron ${hechos}. ` : ''}${msg}` });
     } finally {
-      setTimeout(() => {
-        try { root.unmount(); } catch (_) {}
-        destruirLienzoOculto(cont);
-      }, 0);
       setEnviandoWA(null);
     }
+  }
+
+  // ── Compartir: prepara las imágenes y luego abre el menú de compartir del
+  //    teléfono (WhatsApp a quien sea, sin número registrado y sin gastar mensajes).
+  //    Va en dos toques porque el teléfono solo abre el menú justo después de tocar.
+  async function handlePrepararCompartir() {
+    const elegidos = ticketsElegidos();
+    if (!vendedorActual || !elegidos.length) return;
+    setAvisoWA(null);
+    setEnviandoWA({ hechos: 0, total: elegidos.length, preparando: true });
+    const archivos = [];
+    try {
+      await generarImagenesTickets(elegidos, async (numero, serie, imagen, i) => {
+        const blob = await (await fetch(imagen)).blob();
+        archivos.push(new File([blob], `ticket_${numero}${serie || ''}.jpg`, { type: 'image/jpeg' }));
+        setEnviandoWA({ hechos: i + 1, total: elegidos.length, preparando: true });
+      });
+      setArchivosCompartir(archivos);
+    } catch (err) {
+      setAvisoWA({ ok: false, texto: err.message || 'No se pudieron preparar los tickets' });
+    } finally {
+      setEnviandoWA(null);
+    }
+  }
+  async function handleCompartir() {
+    const archivos = archivosCompartir || [];
+    if (!archivos.length) return;
+    if (navigator.canShare && navigator.canShare({ files: archivos })) {
+      try {
+        await navigator.share({ files: archivos });
+        setAvisoWA({ ok: true, texto: '✅ Tickets compartidos.' });
+        setArchivosCompartir(null);
+      } catch (err) {
+        if (err?.name !== 'AbortError') setAvisoWA({ ok: false, texto: 'No se pudo abrir el menú de compartir.' });
+      }
+      return;
+    }
+    // Computadora (sin menú de compartir): se descargan las imágenes
+    for (const f of archivos) {
+      const url = URL.createObjectURL(f);
+      const a = document.createElement('a');
+      a.href = url; a.download = f.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    setAvisoWA({ ok: true, texto: `⬇ ${archivos.length} imagen${archivos.length === 1 ? '' : 'es'} descargada${archivos.length === 1 ? '' : 's'}. En el celular este botón abre WhatsApp directo.` });
+    setArchivosCompartir(null);
   }
 
   // ─────────── RENDER ───────────
@@ -1727,7 +1790,7 @@ export default function ImprimirBoletos() {
                 <div style={S.waBox}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <strong style={{ fontSize: 12, color: '#128c7e' }}>
-                      📲 Toca los tickets que le quieres enviar a {vendedorActual.vendedor_nombre}
+                      📲 Toca los tickets de {vendedorActual.vendedor_nombre} que quieres enviar o compartir
                     </strong>
                     <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
                       <button type="button" style={S.miniWA} onClick={() => setSelWA(new Set(numerosImprimir.map(({ numero, serie }) => `${numero}-${serie}`)))}>Todos</button>
@@ -1751,9 +1814,22 @@ export default function ImprimirBoletos() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
                     <button type="button" onClick={handleEnviarWA} disabled={!selWA.size || !!enviandoWA}
                       style={{ ...S.btnWA, marginLeft: 0, opacity: (!selWA.size || enviandoWA) ? 0.5 : 1 }}>
-                      {enviandoWA ? `Enviando… ${enviandoWA.hechos}/${enviandoWA.total}` : `Enviar ${selWA.size} ticket${selWA.size === 1 ? '' : 's'}`}
+                      {enviandoWA && !enviandoWA.preparando ? `Enviando… ${enviandoWA.hechos}/${enviandoWA.total}` : `Enviar ${selWA.size} ticket${selWA.size === 1 ? '' : 's'}`}
                     </button>
-                    <span style={{ fontSize: 11, color: '#777' }}>Sale desde tu número personal, solo las imágenes (sin texto).</span>
+                    {archivosCompartir ? (
+                      <button type="button" onClick={handleCompartir} style={{ ...S.btnCompartir, background: '#128c7e', color: '#fff' }}>
+                        📤 Abrir para compartir ({archivosCompartir.length})
+                      </button>
+                    ) : (
+                      <button type="button" onClick={handlePrepararCompartir} disabled={!selWA.size || !!enviandoWA}
+                        style={{ ...S.btnCompartir, opacity: (!selWA.size || enviandoWA) ? 0.5 : 1 }}>
+                        {enviandoWA?.preparando ? `Preparando… ${enviandoWA.hechos}/${enviandoWA.total}` : `📤 Compartir ${selWA.size || ''}`.trim()}
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 11, color: '#777', marginTop: 8, lineHeight: 1.5 }}>
+                    <b>Enviar:</b> sale desde tu número personal al teléfono del vendedor, solo las imágenes.<br />
+                    <b>Compartir:</b> abre WhatsApp en tu teléfono y se los mandas tú a quien quieras (por ejemplo a la encargada), sin número registrado y sin gastar mensajes del sistema.
                   </div>
                   {avisoWA && (
                     <div style={{ marginTop: 10, fontSize: 12, fontWeight: 600, color: avisoWA.ok ? '#128c7e' : '#e53935' }}>{avisoWA.texto}</div>
@@ -2070,6 +2146,17 @@ const S = {
     border: '1.5px solid #9be7b8',
     borderRadius: 10,
     padding: '14px 18px',
+  },
+  btnCompartir: {
+    padding: '10px 18px',
+    background: '#fff',
+    border: '2px solid #128c7e',
+    borderRadius: 8,
+    color: '#128c7e',
+    fontSize: 13,
+    fontWeight: 700,
+    fontFamily: 'inherit',
+    cursor: 'pointer',
   },
   miniWA: {
     padding: '5px 12px',
