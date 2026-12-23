@@ -15,7 +15,7 @@
 //   Deduplicación clave: si un vendedor tiene 123 en serie A y 123
 //   en serie B, se imprime UN SOLO boleto con el número 123.
 // ============================================================
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createRoot } from 'react-dom/client';
 import jsPDF from 'jspdf';
 import API from '../services/api';
@@ -194,7 +194,18 @@ export default function ImprimirBoletos() {
 
   // Selección
   const [vendedorId, setVendedorId]   = useState('');
-  const [busqueda, setBusqueda]       = useState('');   // buscador de vendedores (nombre, ciudad, cédula o número)
+  const [busqueda, setBusqueda]       = useState('');
+  const previewRef = useRef(null);
+  // Ancho disponible para la vista previa del boleto (para achicarlo en el celular)
+  const [anchoPrev, setAnchoPrev] = useState(0);
+  const observador = useRef(null);
+  const prevBoxRef = useCallback((el) => {
+    observador.current?.disconnect();
+    observador.current = null;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    observador.current = new ResizeObserver(([e]) => setAnchoPrev(Math.floor(e.contentRect.width)));
+    observador.current.observe(el);
+  }, []);   // buscador de vendedores (nombre, ciudad, cédula o número)
 
   // PDF
   const [generando, setGenerando]     = useState(false);
@@ -464,6 +475,8 @@ export default function ImprimirBoletos() {
   // Al elegir un vendedor se pone el diseño de su ciudad (o el principal)
   const elegirVendedor = (v) => {
     setVendedorId(v.vendedor_id);
+    // En el celular la vista previa queda debajo de la lista: se baja hasta ella
+    if (window.innerWidth <= 820) setTimeout(() => previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
     if (disenosRifa.length < 2) return;
     const k = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
     const ciudad = k(v.ubicacion);
@@ -499,6 +512,7 @@ export default function ImprimirBoletos() {
   const disW = Number(design.ticketWidth)  || 760;
   const disH = Number(design.ticketHeight) || 340;
   const aspectoDiseno = disW / disH;
+  const escalaPrev = anchoPrev > 0 ? Math.min(1, anchoPrev / disW) : 1;
   const disAnchoCm = cm1(pxACm(disW));
   const disAltoCm  = cm1(pxACm(disH));
 
@@ -777,10 +791,11 @@ export default function ImprimirBoletos() {
 
   return (
     <div style={S.root}>
+      <style>{CSS_MOVIL}</style>
 
       {/* HEADER */}
-      <header style={S.header}>
-        <div style={S.headerInner}>
+      <header style={S.header} className="ib-header">
+        <div style={S.headerInner} className="ib-header-inner">
           <a href="/rifas" style={S.backBtn}>← Rifas</a>
           <div style={{ flex: 1 }}>
             <h1 style={S.title}>🎟 Imprimir boletos</h1>
@@ -848,10 +863,10 @@ export default function ImprimirBoletos() {
       </header>
 
       {/* BODY: 2 columnas — vendedores | preview */}
-      <div style={S.body}>
+      <div style={S.body} className="ib-body">
 
         {/* ─── COLUMNA IZQ: Vendedores ─── */}
-        <aside style={S.vendedoresCol}>
+        <aside style={S.vendedoresCol} className="ib-vend">
           <h2 style={S.sectionTitle}>
             Vendedores ({vendedores.length})
           </h2>
@@ -918,7 +933,7 @@ export default function ImprimirBoletos() {
         </aside>
 
         {/* ─── COLUMNA DER: Preview + acciones ─── */}
-        <main style={S.previewCol}>
+        <main style={S.previewCol} className="ib-prev" ref={previewRef}>
           {!vendedorActual ? (
             <div style={S.previewEmpty}>
               <div style={{ fontSize: 56, marginBottom: 12 }}>👈</div>
@@ -1732,13 +1747,18 @@ export default function ImprimirBoletos() {
                     </div>
                   </details>
 
-                  <div style={S.previewWrapper}>
-                    <TicketEditable
-                      r={rifa}
-                      numero={numerosImprimir[0].numero}
-                      design={{ ...design, numBoleto: numerosImprimir[0].numero }}
-                      printMode={true}
-                    />
+                  <div style={S.previewWrapper} ref={prevBoxRef}>
+                    {/* En pantallas angostas el boleto se achica para caber (no cambia la impresión) */}
+                    <div style={{ width: disW * escalaPrev, height: disH * escalaPrev, margin: '0 auto' }}>
+                      <div style={{ width: disW, transform: `scale(${escalaPrev})`, transformOrigin: 'top left' }}>
+                        <TicketEditable
+                          r={rifa}
+                          numero={numerosImprimir[0].numero}
+                          design={{ ...design, numBoleto: numerosImprimir[0].numero }}
+                          printMode={true}
+                        />
+                      </div>
+                    </div>
                   </div>
                   <p style={S.previewHint}>
                     Vista a tamaño real del diseño: <strong>{disAnchoCm}×{disAltoCm} cm</strong>
@@ -1768,6 +1788,26 @@ const C = {
   text: '#222',
   muted: '#666',
 };
+
+// Celulares: una sola columna (vendedores arriba, boleto y opciones abajo) y las
+// filas se acomodan en varias líneas en vez de aplastar el texto
+const CSS_MOVIL = `
+@media (max-width: 820px) {
+  .ib-header { position: static !important; }
+  .ib-header-inner { flex-wrap: wrap; padding: 12px !important; gap: 10px !important; }
+  .ib-header-inner > div { flex: 1 1 100% !important; }
+  .ib-header-inner select { min-width: 0 !important; width: 100%; }
+  .ib-body { flex-direction: column; padding: 12px !important; gap: 12px !important; }
+  .ib-vend { flex: none !important; width: 100%; box-sizing: border-box; position: static !important; max-height: 280px !important; padding: 14px 12px !important; }
+  .ib-prev { width: 100%; }
+  .ib-prev > div { box-sizing: border-box; padding-left: 12px !important; padding-right: 12px !important; }
+  .ib-prev div[style*="display: flex"] { flex-wrap: wrap; }
+  .ib-prev [style*="margin-left: auto"] { margin-left: 0 !important; }
+  .ib-prev input[type="text"] { min-width: 0 !important; flex: 1 1 160px; }
+  .ib-prev select { max-width: 100%; }
+  .ib-prev button { min-height: 38px; }
+}
+`;
 
 const S = {
   root: {
