@@ -11,6 +11,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import API from '../../services/api';
+import { portadaDe } from '../../utils/publicidad';
 import './ChatsWhatsApp.css';
 
 // ─────────────────────────────────────────────
@@ -562,7 +563,8 @@ export default function ChatsWhatsApp() {
                 <span style={{ fontSize: '.82rem', fontWeight: 600 }}>{m.texto || 'Documento'}</span>
               </a>
             )}
-            {m.tipo === 'video' && <div className="wac-texto" style={{ opacity: 0.7 }}><i className="bi bi-camera-video-fill me-1" />Video</div>}
+            {m.tipo === 'video' && m.media_url && <video className="wac-img" src={m.media_url} poster={portadaDe(m.media_url)} controls playsInline preload="none" />}
+            {m.tipo === 'video' && !m.media_url && <div className="wac-texto" style={{ opacity: 0.7 }}><i className="bi bi-camera-video-fill me-1" />Video</div>}
             {m.texto && m.tipo !== 'documento' && (
               <span className="wac-texto"><TextoRico texto={m.texto} resaltar={resaltarTxt} /></span>
             )}

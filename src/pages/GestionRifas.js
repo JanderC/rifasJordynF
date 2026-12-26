@@ -17,6 +17,7 @@ import TicketEditable from '../components/TicketEditable';
 import { DEFAULT_DESIGN } from '../components/Ticket';
 import { useAuth } from '../context/AuthContext';
 import { generarImagenVendedor } from '../utils/imagenVendedor';
+import { portadaDe } from '../utils/publicidad';
 import ConfigVendedoresRifa, { RECORDATORIO_VENDEDORES_VACIO } from '../components/ConfigVendedoresRifa';
 import { useUbicaciones } from '../components/CampoUbicacion';
 
@@ -1403,8 +1404,9 @@ function ModalCompartirVendedores({ rifa, onClose }) {
     const de = (f) => f && (f[momento] || f.dia || f.fecha || f.imagen || f.manana || f.hoy);
     const k = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
     const ciudad = k(v.ubicacion);
-    return (ciudad && de(lista.find(x => k(x.ubicacion) === ciudad)))
-      || de(lista.find(x => x.ubicacion === '*')) || rifa.imagen_url;
+    // Si es un video, aquí se usa su portada (los números van sobre una imagen)
+    return portadaDe((ciudad && de(lista.find(x => k(x.ubicacion) === ciudad)))
+      || de(lista.find(x => x.ubicacion === '*')) || rifa.imagen_url);
   };
 
   const enviarUno = async (v) => {
@@ -2267,7 +2269,7 @@ function ModalResultado({ rifa, onClose, modo = 'resultado' }) {
           {esNotif ? (
             <>
               <div style={{ background: 'rgba(37,99,235,0.07)', border: '1px solid rgba(37,99,235,0.22)', borderRadius: 10, padding: '0.7rem 0.9rem', marginBottom: 12, fontSize: '.74rem', color: 'var(--jordyn-muted)', lineHeight: 1.55 }}>
-                <i className="bi bi-images me-1" style={{ color: '#2563eb' }}></i>A cada vendedor le llega <b>la imagen de su ciudad</b> (la que configuraste en «Imágenes por ciudad»), con el texto de abajo. No tienes que subir nada ni elegir ciudades.
+                <i className="bi bi-images me-1" style={{ color: '#2563eb' }}></i>A cada vendedor le llega <b>la foto o el video de su ciudad</b> (lo que configuraste en «Fotos o videos por ciudad»), con el texto de abajo. No tienes que subir nada ni elegir ciudades.
               </div>
               <label className="jd-label">¿CUÁL IMAGEN LES MANDO?</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
@@ -3238,6 +3240,7 @@ export default function GestionRifas() {
   const [modalNotificar,  setModalNotificar]  = useState(null);   // rifa: notificar a todos con la imagen de su ciudad
   const [confirmDelete,   setConfirmDelete]   = useState(null);
   const [deletingRifa,    setDeletingRifa]    = useState(false);
+  const subiendoPublicidad = useRef(0);  // fotos o videos de la publicidad que aún están subiendo
   const choquesVendedores = useRef(0);   // envíos a vendedores a la misma hora que otro (lo cuenta ConfigVendedoresRifa)
   const [tasaValor,       setTasaValor]       = useState('');
   const [tasaBase,        setTasaBase]        = useState('');
@@ -3405,6 +3408,7 @@ export default function GestionRifas() {
     if (form.pago_diferido && !form.fecha_sorteo) { toast.error('Para permitir apartar sin pagar la rifa necesita fecha de sorteo'); return; }
     if (form.recordatorio_vendedores?.activo && !form.recordatorio_vendedores.horas?.length) { toast.error('El mensaje a los vendedores necesita al menos una hora (toca «Agregar hora»)'); return; }
     if (form.recordatorio_vendedores?.activo && !form.recordatorio_vendedores.fechas?.length && !form.recordatorio_vendedores.dias?.length) { toast.error('Marca en el calendario los días en que sale el mensaje a los vendedores'); return; }
+    if (subiendoPublicidad.current > 0) { toast.info('Espera a que termine de subir la foto o el video de la publicidad'); return; }
     if (choquesVendedores.current > 0) { toast.error('Dos envíos automáticos a los vendedores quedan a la misma hora: cambia la hora marcada en rojo'); return; }
     const tablita = form.recordatorio_vendedores?.tablita;
     if (tablita?.activo && (!tablita.fechas?.length || !tablita.horas?.length)) { toast.error('A la tablita de los vendedores le faltan los días o la hora'); return; }
@@ -4453,6 +4457,7 @@ export default function GestionRifas() {
                     rifaId={editId}
                     fechaSorteo={form.fecha_sorteo}
                     onChoques={(n) => { choquesVendedores.current = n; }}
+                    onSubiendo={(n) => { subiendoPublicidad.current += n; }}
                   />
                 </div>
               </div>

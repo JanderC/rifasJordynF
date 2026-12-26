@@ -1,6 +1,6 @@
 // ============================================================
 //  ConfigVendedoresRifa.jsx — Rifas → crear / editar rifa
-//  La publicidad de cada ciudad (tres imágenes: "juega el sábado",
+//  La publicidad de cada ciudad (fotos o videos: "juega el sábado",
 //  "juega mañana" y "juega hoy") y el mensaje programado a los
 //  vendedores. Se guarda junto con la rifa. El programado manda la
 //  publicidad sola (sin números) y una rifa nueva arranca con el último
@@ -11,9 +11,9 @@ import API from '../services/api';
 import { toast } from 'react-toastify';
 import { useUbicaciones } from './CampoUbicacion';
 import AvisoPlan from './AvisoPlan';
+import { ACEPTA, esVideo, portadaDe, subirPublicidad } from '../utils/publicidad';
 
 const DEMAS = '*';
-const MAX_MB = 8;
 const SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const VARIABLES = [['nombre', 'Nombre'], ['cuando', 'El sábado / Mañana / Hoy'], ['rifa', 'Rifa'], ['fecha', 'Fecha del sorteo'], ['precio', 'Valor del ticket'], ['precio_bs', 'Valor del ticket en Bs'], ['premio', 'Premio'], ['tasa', 'Tasa Bs'], ['tasa_pesos', 'Dólar por Zelle (pesos)'], ['tasa_efectivo', 'Dólar en efectivo (automático)'], ['tasa_bcv', 'Dólar BCV'], ['tasa_dolar', 'Bs por dólar'], ['cuentas', 'Cuentas'], ['cantidad', 'Cuántos números le quedan'], ['disponibles', 'Números disponibles']];
 const vacio = (c) => !c.activo && !c.mensaje && !c.fechas.length && !c.dias.length && !c.horas.length;
@@ -91,75 +91,85 @@ const momentos = (fecha) => {
   ];
 };
 
-function Imagen({ etiqueta, url, onCambio, onEjemplo }) {
+// Sube una foto o un video. Un video tarda: si mientras tanto se cierra el formulario,
+// el resultado se descarta (no debe caer en otra rifa que se haya abierto).
+function useSubida(onListo, onSubiendo) {
   const ref = useRef();
-  const [subiendo, setSubiendo] = useState(false);
+  const vivo = useRef(true);
+  const [avance, setAvance] = useState(null);   // texto mientras sube; null = nada subiendo
+  useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
   const subir = async (archivo) => {
     if (!archivo) return;
-    if (!archivo.type.startsWith('image/')) { toast.error('El archivo debe ser una imagen'); return; }
-    if (archivo.size > MAX_MB * 1024 * 1024) { toast.error(`La imagen pesa más de ${MAX_MB}MB`); return; }
-    const fd = new FormData();
-    fd.append('imagen', archivo);
-    setSubiendo(true);
+    setAvance('');
+    onSubiendo?.(1);
     try {
-      const r = await API.post('/upload/decoracion', fd);
-      onCambio(r.data.url);
-    } catch (e) { toast.error(e.response?.data?.error || 'No se pudo subir la imagen'); }
-    finally { setSubiendo(false); if (ref.current) ref.current.value = ''; }
+      const url = await subirPublicidad(archivo, (t) => { if (vivo.current) setAvance(t); });
+      if (vivo.current) onListo(url);
+    } catch (e) { if (vivo.current) toast.error(e.message); }
+    finally {
+      onSubiendo?.(-1);
+      if (vivo.current) { setAvance(null); if (ref.current) ref.current.value = ''; }
+    }
   };
+  const campo = <input ref={ref} type="file" accept={ACEPTA} hidden onChange={(e) => subir(e.target.files?.[0])} />;
+  return { avance, subiendo: avance !== null, campo, abrir: () => ref.current?.click() };
+}
+
+// Un cuadro de la publicidad: foto o video
+function Imagen({ etiqueta, url, onCambio, onEjemplo, onSubiendo }) {
+  const { avance, subiendo, campo, abrir } = useSubida(onCambio, onSubiendo);
   return (
     <div style={{ flex: '1 1 0', minWidth: 0, textAlign: 'center' }}>
-      <button type="button" onClick={() => ref.current?.click()} disabled={subiendo} aria-label={`Subir la imagen "${etiqueta}"`}
-        style={{ width: '100%', aspectRatio: '4 / 5', borderRadius: 8, overflow: 'hidden', padding: 0, cursor: 'pointer', background: '#fff', border: `1.5px ${url ? 'solid' : 'dashed'} var(--jordyn-border2)`, color: 'var(--jordyn-primary)', fontSize: '1.2rem' }}>
-        {subiendo ? <span className="jd-spinner" style={{ width: 16, height: 16, borderWidth: 2 }}></span>
-          : url ? <img src={miniatura(url)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <i className="bi bi-plus-lg"></i>}
+      <button type="button" onClick={abrir} disabled={subiendo} aria-label={`Subir la foto o el video "${etiqueta}"`}
+        style={{ position: 'relative', width: '100%', aspectRatio: '4 / 5', borderRadius: 8, overflow: 'hidden', padding: 0, cursor: 'pointer', background: '#fff', border: `1.5px ${url ? 'solid' : 'dashed'} var(--jordyn-border2)`, color: 'var(--jordyn-primary)', fontSize: '1.2rem' }}>
+        {subiendo ? <>
+            <span className="jd-spinner" style={{ width: 16, height: 16, borderWidth: 2 }}></span>
+            {avance && <span style={{ display: 'block', fontSize: '.64rem', fontWeight: 700, marginTop: 4 }}>{avance}</span>}
+          </>
+          : url ? <>
+            <img src={miniatura(portadaDe(url))} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            {esVideo(url) && <i className="bi bi-play-circle-fill" style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2.2rem', color: '#fff', textShadow: '0 1px 8px rgba(0,0,0,.6)' }}></i>}
+          </> : <i className="bi bi-plus-lg"></i>}
       </button>
       <div style={{ fontSize: '.64rem', fontWeight: 700, marginTop: 3, lineHeight: 1.2 }}>{etiqueta}</div>
       <div style={{ display: 'flex', justifyContent: 'center', gap: 8, fontSize: '.62rem', fontWeight: 700 }}>
-        {url && <button type="button" onClick={() => onCambio('')} style={{ border: 'none', background: 'none', padding: 0, color: '#c0392b', cursor: 'pointer' }}>Quitar</button>}
+        {url && !subiendo && <button type="button" onClick={() => onCambio('')} style={{ border: 'none', background: 'none', padding: 0, color: '#c0392b', cursor: 'pointer' }}>Quitar</button>}
         {onEjemplo && <button type="button" onClick={onEjemplo} style={{ border: 'none', background: 'none', padding: 0, color: 'var(--jordyn-primary-d)', cursor: 'pointer' }}>Ver</button>}
       </div>
-      <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => subir(e.target.files?.[0])} />
+      {campo}
     </div>
   );
 }
 
-// Sube UNA imagen y la pone en todas las ciudades a la vez (eliges cuál de las 4)
-function SubirTodas({ fechaSorteo, onSubir }) {
-  const ref = useRef();
+// Sube UNA foto o video y lo pone en todas las ciudades a la vez (eliges cuál de los 4)
+function SubirTodas({ fechaSorteo, onSubir, onSubiendo }) {
   const [momento, setMomento] = useState('dia');
-  const [subiendo, setSubiendo] = useState(false);
-  const subir = async (archivo) => {
-    if (!archivo) return;
-    if (!archivo.type.startsWith('image/')) { toast.error('El archivo debe ser una imagen'); return; }
-    if (archivo.size > MAX_MB * 1024 * 1024) { toast.error(`La imagen pesa más de ${MAX_MB}MB`); return; }
-    const fd = new FormData();
-    fd.append('imagen', archivo);
-    setSubiendo(true);
-    try {
-      const r = await API.post('/upload/decoracion', fd);
-      onSubir(momento, r.data.url);
-      toast.success('Imagen puesta en todas las ciudades');
-    } catch (e) { toast.error(e.response?.data?.error || 'No se pudo subir la imagen'); }
-    finally { setSubiendo(false); if (ref.current) ref.current.value = ''; }
-  };
+  const { avance, subiendo, campo, abrir } = useSubida((url) => {
+    onSubir(momento, url);
+    toast.success(`${esVideo(url) ? 'Video puesto' : 'Foto puesta'} en todas las ciudades`);
+  }, onSubiendo);
   return (
     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '2px 0 8px' }}>
-      <select className="jd-input" value={momento} onChange={(e) => setMomento(e.target.value)} aria-label="Cuál imagen subir a todas las ciudades" style={{ width: 'auto', padding: '6px 8px', fontSize: '.74rem' }}>
+      <select className="jd-input" value={momento} disabled={subiendo} onChange={(e) => setMomento(e.target.value)} aria-label="Cuál foto o video subir a todas las ciudades" style={{ width: 'auto', padding: '6px 8px', fontSize: '.74rem' }}>
         {momentos(fechaSorteo).map(([m, t]) => <option key={m} value={m}>{t}</option>)}
       </select>
-      <button type="button" onClick={() => ref.current?.click()} disabled={subiendo} className="btn-jordyn-outline" style={{ fontSize: '.74rem', padding: '6px 12px' }}>
-        {subiendo ? <span className="jd-spinner" style={{ width: 14, height: 14, borderWidth: 2 }}></span> : <><i className="bi bi-images me-1"></i>Subir esta imagen a todas las ciudades</>}
+      <button type="button" onClick={abrir} disabled={subiendo} className="btn-jordyn-outline" style={{ fontSize: '.74rem', padding: '6px 12px' }}>
+        {subiendo ? <><span className="jd-spinner" style={{ width: 14, height: 14, borderWidth: 2 }}></span> {avance}</> : <><i className="bi bi-images me-1"></i>Subir foto o video a todas las ciudades</>}
       </button>
-      <input ref={ref} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => subir(e.target.files?.[0])} />
+      {campo}
     </div>
   );
 }
 
 // value: { imagenes_ubicacion, recordatorio_vendedores } · onChange(cambios) · rifaId: solo al editar
 // onChoques(n): cuántos envíos de esta rifa quedan a la misma hora que otro (para no dejar guardar)
-export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSorteo, onChoques }) {
+// onSubiendo(+1/-1): empezó o terminó de subir una foto o un video (para no guardar a medias)
+export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSorteo, onChoques, onSubiendo }) {
   const imagenes = Array.isArray(value.imagenes_ubicacion) ? value.imagenes_ubicacion : [];
+  // Lo último que hay: un video termina de subir mucho después de tocar el cuadro, y
+  // mientras tanto pudieron cambiar otras ciudades o precios (no se deben perder)
+  const actuales = useRef(imagenes);
+  actuales.current = imagenes;
   const cfg = { ...RECORDATORIO_VENDEDORES_VACIO, ...(value.recordatorio_vendedores || {}) };
   const ubicaciones = useUbicaciones();
   const [defecto, setDefecto] = useState('');
@@ -216,22 +226,24 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
     onChange({ imagenes_ubicacion: [...imagenes.filter((x) => x.ubicacion !== u), fila] });
   };
   const cambiarImagen = (u, momento, url) => {
-    const fila = { ...filaDe(u), ubicacion: u, [momento]: url };
+    const fila = { ...(actuales.current.find((x) => x.ubicacion === u) || {}), ubicacion: u, [momento]: url };
     if (!url) delete fila[momento];
     if (fila.imagen && momento === 'dia') delete fila.imagen;   // de cuando había una sola
-    onChange({ imagenes_ubicacion: [...imagenes.filter((x) => x.ubicacion !== u), fila] });
+    actuales.current = [...actuales.current.filter((x) => x.ubicacion !== u), fila];
+    onChange({ imagenes_ubicacion: actuales.current });
   };
   // La misma imagen para TODAS las ciudades en un solo momento, de una vez
   // («las demás» ya no se muestra: quien no tiene imagen de su ciudad recibe la de la rifa)
   const subirATodas = (momento, url) => {
-    const mapa = new Map(imagenes.map((x) => [x.ubicacion, x]));
+    const mapa = new Map(actuales.current.map((x) => [x.ubicacion, x]));
     for (const u of ciudades) {
       const fila = { ...(mapa.get(u) || {}), ubicacion: u, [momento]: url };
       if (!url) delete fila[momento];
       if (fila.imagen && momento === 'dia') delete fila.imagen;
       mapa.set(u, fila);
     }
-    onChange({ imagenes_ubicacion: [...mapa.values()] });
+    actuales.current = [...mapa.values()];
+    onChange({ imagenes_ubicacion: actuales.current });
   };
   const conDatosDemas = Object.keys(filaDe(DEMAS)).some((k) => k !== 'ubicacion' && filaDe(DEMAS)[k]);
   const ciudades = [...new Set([...ubicaciones.map((u) => u.ubicacion), ...(stats?.ubicaciones || []), ...imagenes.map((x) => x.ubicacion).filter((u) => u !== DEMAS)])].sort();
@@ -345,7 +357,7 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
       <div style={{ fontWeight: 800, fontSize: '.8rem', marginBottom: 6 }}><i className="bi bi-geo-alt-fill me-1" style={{ color: 'var(--jordyn-primary)' }}></i>{etiqueta}</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8, maxWidth: 300 }}>
         {momentos(fechaSorteo).map(([m, t]) => (
-          <Imagen key={m} etiqueta={t} url={filaDe(u)[m] || (m === 'dia' ? filaDe(u).imagen : '')} onCambio={(url) => cambiarImagen(u, m, url)}
+          <Imagen key={m} etiqueta={t} url={filaDe(u)[m] || (m === 'dia' ? filaDe(u).imagen : '')} onCambio={(url) => cambiarImagen(u, m, url)} onSubiendo={onSubiendo}
             onEjemplo={rifaId && !ocupado ? () => verEjemplo(u, m) : null} />
         ))}
       </div>
@@ -366,11 +378,11 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
     <div>
       <AvisoPlan />
       <div style={caja}>
-        <div style={{ fontWeight: 800, fontSize: '.86rem' }}>Imágenes por ciudad</div>
+        <div style={{ fontWeight: 800, fontSize: '.86rem' }}>Fotos o videos por ciudad</div>
         <div style={{ fontSize: '.68rem', color: 'var(--jordyn-muted)', marginBottom: 4, lineHeight: 1.4 }}>
-          A cada vendedor le llega la de su ciudad, sin números (los números se mandan desde «Números por vendedor»), con el precio y el premio de su ciudad si los pones. El sistema elige sola la que toca: la de la fecha exacta una semana o más antes, la del día de la semana en los días previos, «mañana» la víspera y «hoy» el día del sorteo. Si no pones la primera, usa la del día.
+          En cada cuadro puedes poner una foto o un video (hasta 3 minutos y 100 MB). A cada vendedor le llega la publicidad de su ciudad, sin números (los números se mandan desde «Números por vendedor»), con el precio y el premio de su ciudad si los pones. El sistema elige sola la que toca: la de la fecha exacta una semana o más antes, la del día de la semana en los días previos, «mañana» la víspera y «hoy» el día del sorteo. Si no pones la primera, usa la del día.
         </div>
-        {ciudades.length > 0 && <SubirTodas fechaSorteo={fechaSorteo} onSubir={subirATodas} />}
+        {ciudades.length > 0 && <SubirTodas fechaSorteo={fechaSorteo} onSubir={subirATodas} onSubiendo={onSubiendo} />}
         {ciudades.map((u) => fila(u, u))}
         {/* «Las demás ciudades» solo sale si no hay ciudades o si ya tenía algo puesto (para poder quitarlo) */}
         {(!ciudades.length || conDatosDemas) && fila(DEMAS, ciudades.length ? 'Las demás ciudades' : 'Todos los vendedores')}
@@ -383,7 +395,7 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
           <input type="checkbox" checked={cfg.activo} onChange={(e) => encender(e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--jordyn-primary)' }} />
           Enviarles la publicidad a los vendedores automáticamente
         </label>
-        <div style={{ fontSize: '.68rem', color: 'var(--jordyn-muted)', margin: '3px 0 8px', lineHeight: 1.4 }}>Los días que marques, a esas horas, a cada vendedor de esta rifa le llega la imagen de su ciudad con este mensaje. La próxima rifa que crees arranca con este mismo mensaje y horas.</div>
+        <div style={{ fontSize: '.68rem', color: 'var(--jordyn-muted)', margin: '3px 0 8px', lineHeight: 1.4 }}>Los días que marques, a esas horas, a cada vendedor de esta rifa le llega la foto o el video de su ciudad con este mensaje. La próxima rifa que crees arranca con este mismo mensaje y horas.</div>
 
         {cfg.activo && <>
           <label className="jd-label">DÍAS (TOCA EN EL CALENDARIO)</label>
@@ -446,7 +458,7 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
           Enviarles la tablita (la publicidad con SUS números) automáticamente
         </label>
         <div style={{ fontSize: '.68rem', color: 'var(--jordyn-muted)', margin: '3px 0 8px', lineHeight: 1.4 }}>
-          Lo mismo que «Enviar a cada uno» de «Números por vendedor», pero solo: los días y a las horas que marques, a cada vendedor con teléfono le llega la imagen de su ciudad con los números que le quedan libres.
+          Lo mismo que «Enviar a cada uno» de «Números por vendedor», pero solo: los días y a las horas que marques, a cada vendedor con teléfono le llega la imagen de su ciudad con los números que le quedan libres. Si ahí pusiste un video, sale la portada del video con los números.
         </div>
         {tb.activo && <>
           <label className="jd-label">DÍAS DE LA TABLITA</label>
@@ -497,7 +509,8 @@ export default function ConfigVendedoresRifa({ value, onChange, rifaId, fechaSor
               <b style={{ fontSize: '.85rem' }}>Ejemplo: {ejemplo.vendedor}</b>
               <button type="button" onClick={() => setEjemplo(null)} aria-label="Cerrar ejemplo" style={{ border: 'none', background: 'none', fontSize: '1rem', cursor: 'pointer' }}><i className="bi bi-x-lg"></i></button>
             </div>
-            {ejemplo.imagen ? <img src={ejemplo.imagen} alt={`Ejemplo de ${ejemplo.vendedor}`} style={{ width: '100%', borderRadius: 8, display: 'block' }} />
+            {esVideo(ejemplo.imagen) ? <video src={ejemplo.imagen} poster={portadaDe(ejemplo.imagen)} controls playsInline preload="metadata" style={{ width: '100%', borderRadius: 8, display: 'block' }} />
+              : ejemplo.imagen ? <img src={ejemplo.imagen} alt={`Ejemplo de ${ejemplo.vendedor}`} style={{ width: '100%', borderRadius: 8, display: 'block' }} />
               : <div style={{ fontSize: '.74rem', color: '#a07000' }}>Sin imagen para esa ciudad ni foto de la rifa: sale solo el texto.</div>}
             <div style={{ whiteSpace: 'pre-wrap', fontSize: '.78rem', background: '#e7fbd9', borderRadius: 8, padding: 10, marginTop: 8 }}>{ejemplo.texto}</div>
           </div>
