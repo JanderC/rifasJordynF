@@ -4,6 +4,7 @@ import API from '../services/api';
 import GanadoresPublico from '../components/GanadoresPublico';
 import { TopCompradores, BurbujaGrupo } from '../components/ComunidadPublico';
 import ResultadosPublico from '../components/ResultadosPublico';
+import { esVideo, portadaDe } from '../utils/publicidad';
 import { DecoracionFondo, DecoracionSuperior, EfectoDecoracion, useDecoracion } from '../components/DecoracionPublico';
 
 const TURQ    = '#0abfbc';
@@ -910,8 +911,8 @@ function useRifaProgress(rifaId, refreshKey = 0) {
 }
 
 /* ═══════════════════════════════════════════════════════════
-   GALERÍA DE FOTOS DE LA RIFA (tipo Instagram)
-   La foto principal + las que el dueño agregue en el panel. Se pasa
+   GALERÍA DE FOTOS Y VIDEOS DE LA RIFA (tipo Instagram)
+   La foto principal + lo que el dueño agregue en el panel. Se pasa
    con las flechas, tocando los puntos o deslizando el dedo.
 ═══════════════════════════════════════════════════════════ */
 function useGaleria(rifa) {
@@ -933,12 +934,62 @@ function useGaleria(rifa) {
   } : {};
   // La siguiente se va cargando para que el cambio sea inmediato
   useEffect(() => {
-    if (fotos.length > 1) { const sig = new Image(); sig.src = fotos[(idx + 1) % fotos.length]; }
+    if (fotos.length > 1) { const sig = new Image(); sig.src = portadaDe(fotos[(idx + 1) % fotos.length]); }
   }, [idx, fotos]);
   return { fotos, idx, actual: fotos[idx] || null, ir, irA: setPos, gestos };
 }
 
-function ControlesGaleria({ gal }) {
+/* Video de la galería: arranca solo y sin sonido (los teléfonos no dejan otra cosa), se
+   repite, y se detiene cuando sale de la pantalla. Tocarlo lo pausa o lo sigue. */
+function VideoGaleria({ url, className, titulo }) {
+  const ref = useRef(null);
+  const aMano = useRef(false);                       // lo pausó el cliente: no se reanuda solo
+  const [mudo, setMudo] = useState(true);
+  const [pausado, setPausado] = useState(false);
+  const [fallo, setFallo] = useState(false);
+  const capa = { position:'absolute', inset:0, width:'100%', height:'100%', objectFit:'contain', objectPosition:'center center', display:'block' };
+
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return undefined;
+    v.muted = true;
+    // Si el teléfono no lo deja arrancar (ahorro de batería), queda la portada con el botón ▶
+    const arrancar = () => { if (!aMano.current) v.play().catch(() => setPausado(true)); };
+    if (!window.IntersectionObserver) { arrancar(); return undefined; }
+    const ob = new IntersectionObserver(([e]) => { if (e.isIntersecting) arrancar(); else v.pause(); }, { threshold: .35 });
+    ob.observe(v);
+    return () => ob.disconnect();
+  }, [fallo]);
+
+  const alternar = () => {
+    const v = ref.current;
+    if (!v) return;
+    aMano.current = !v.paused;
+    if (v.paused) v.play().catch(() => setPausado(true)); else v.pause();
+  };
+
+  if (fallo) return <img className={className} src={portadaDe(url)} alt={titulo} style={capa} />;
+  return (
+    <>
+      <video ref={ref} className={className} src={url} poster={portadaDe(url)} muted={mudo} loop playsInline preload="metadata"
+        aria-label={titulo} onClick={alternar} onPlay={() => setPausado(false)} onPause={() => setPausado(true)} onError={() => setFallo(true)}
+        style={{ ...capa, cursor:'pointer' }} />
+      {pausado && (
+        <button type="button" aria-label="Reproducir el video" onClick={alternar}
+          style={{ position:'absolute', top:'50%', left:'50%', transform:'translate(-50%,-50%)', zIndex:3, width:64, height:64, borderRadius:'50%', border:'2px solid rgba(255,255,255,.85)', background:'rgba(0,0,0,.5)', color:'#fff', fontSize:'1.9rem', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', padding:0 }}>
+          <i className="bi bi-play-fill" style={{ marginLeft:4 }}></i>
+        </button>
+      )}
+      <button type="button" aria-label={mudo ? 'Activar el sonido' : 'Quitar el sonido'} aria-pressed={!mudo} onClick={() => setMudo((m) => !m)}
+        style={{ position:'absolute', bottom:30, right:12, zIndex:4, height:36, borderRadius:20, border:'none', background:'rgba(0,0,0,.65)', color:'#fff', padding:'0 12px', fontSize:'.74rem', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:6 }}>
+        <i className={`bi ${mudo ? 'bi-volume-mute-fill' : 'bi-volume-up-fill'}`} style={{ fontSize:'1.05rem' }}></i>{mudo && 'Sonido'}
+      </button>
+    </>
+  );
+}
+
+// contador: el «1 / 3» de la esquina (en las tarjetas pequeñas ahí va el precio)
+function ControlesGaleria({ gal, contador = true }) {
   if (gal.fotos.length < 2) return null;
   const flecha = { position:'absolute', top:'50%', transform:'translateY(-50%)', zIndex:3, width:38, height:38, borderRadius:'50%', border:'none', cursor:'pointer',
     background:'rgba(255,255,255,.92)', color:DARK, fontSize:'1.2rem', fontWeight:700, display:'flex', alignItems:'center', justifyContent:'center', boxShadow:'0 4px 14px rgba(0,0,0,.3)' };
@@ -946,15 +997,22 @@ function ControlesGaleria({ gal }) {
     <>
       <button type="button" aria-label="Foto anterior" style={{ ...flecha, left:10 }} onClick={(e) => { e.stopPropagation(); gal.ir(-1); }}>‹</button>
       <button type="button" aria-label="Foto siguiente" style={{ ...flecha, right:10 }} onClick={(e) => { e.stopPropagation(); gal.ir(1); }}>›</button>
-      <span style={{ position:'absolute', top:12, right:12, zIndex:3, background:'rgba(0,0,0,.6)', color:'#fff', borderRadius:20, padding:'3px 10px', fontSize:'.7rem', fontWeight:700, backdropFilter:'blur(4px)' }}>
+      {contador && <span style={{ position:'absolute', top:12, right:12, zIndex:3, background:'rgba(0,0,0,.6)', color:'#fff', borderRadius:20, padding:'3px 10px', fontSize:'.7rem', fontWeight:700, backdropFilter:'blur(4px)' }}>
         {gal.idx + 1} / {gal.fotos.length}
-      </span>
-      <div style={{ position:'absolute', bottom:12, left:0, right:0, zIndex:3, display:'flex', justifyContent:'center', gap:6 }}>
-        {gal.fotos.map((_, i) => (
+      </span>}
+      <div style={{ position:'absolute', bottom:12, left:0, right:0, zIndex:3, display:'flex', justifyContent:'center', alignItems:'center', gap:6, pointerEvents:'none' }}>
+        {gal.fotos.map((u, i) => (esVideo(u) ? (
+          // El video se anuncia con un ▶ en vez de un punto, para que se sepa que está
+          <button key={i} type="button" aria-label="Ver el video" aria-current={i === gal.idx} onClick={(e) => { e.stopPropagation(); gal.irA(i); }}
+            style={{ pointerEvents:'auto', width:24, height:18, borderRadius:9, border:'none', padding:0, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'.8rem', color:DARK,
+              background: i === gal.idx ? '#fff' : 'rgba(255,255,255,.7)', boxShadow:'0 1px 4px rgba(0,0,0,.4)' }}>
+            <i className="bi bi-play-fill"></i>
+          </button>
+        ) : (
           <button key={i} type="button" aria-label={`Ver foto ${i + 1}`} aria-current={i === gal.idx} onClick={(e) => { e.stopPropagation(); gal.irA(i); }}
-            style={{ width: i === gal.idx ? 20 : 8, height:8, borderRadius:8, border:'none', padding:0, cursor:'pointer', transition:'width .2s, background .2s',
+            style={{ pointerEvents:'auto', width: i === gal.idx ? 20 : 8, height:8, borderRadius:8, border:'none', padding:0, cursor:'pointer', transition:'width .2s, background .2s',
               background: i === gal.idx ? '#fff' : 'rgba(255,255,255,.55)', boxShadow:'0 1px 4px rgba(0,0,0,.4)' }} />
-        ))}
+        )))}
       </div>
     </>
   );
@@ -1078,11 +1136,12 @@ function HeroRifaPrincipal({ rifa, onVerNumeros, abierta = false, refreshKey = 0
             {/* Fondo borroso por si quedan franjas (efecto cinema) */}
             <div style={{
               position:'absolute', inset:0,
-              background:`url(${gal.actual}) center/cover no-repeat`,
+              background:`url(${portadaDe(gal.actual)}) center/cover no-repeat`,
               filter:'blur(40px) brightness(.35)',
               transform:'scale(1.25)',
             }}></div>
             {/* Imagen principal: contain para que se vea COMPLETA sin recortes */}
+            {esVideo(gal.actual) ? <VideoGaleria key={gal.actual} url={gal.actual} className="hero-img" titulo={`Video de ${rifa.premio}`} /> :
             <img className="hero-img" src={gal.actual} alt={gal.fotos.length > 1 ? `${rifa.premio} — foto ${gal.idx + 1} de ${gal.fotos.length}` : rifa.premio} onError={() => setImgError(true)}
               style={{
                 position:'absolute', inset:0,
@@ -1090,7 +1149,7 @@ function HeroRifaPrincipal({ rifa, onVerNumeros, abierta = false, refreshKey = 0
                 objectFit:'contain',
                 objectPosition:'center center',
                 display:'block',
-              }} />
+              }} />}
           </>
         ) : (
           <div style={{ width:'100%', height:'100%', background:`linear-gradient(135deg,${TURQ_DK}44,${DARK})`, display:'flex', alignItems:'center', justifyContent:'center' }}>
@@ -2983,11 +3042,12 @@ function RifaCard({ rifa, onSeleccionar, abierta = false, refreshKey = 0 }) {
             {/* Fondo borroso para rellenar (efecto cinema) */}
             <div style={{
               position:'absolute', inset:0,
-              background:`url(${gal.actual}) center/cover no-repeat`,
+              background:`url(${portadaDe(gal.actual)}) center/cover no-repeat`,
               filter:'blur(24px) brightness(.7)',
               transform:'scale(1.15)',
             }}></div>
             {/* Imagen completa encima del fondo borroso */}
+            {esVideo(gal.actual) ? <VideoGaleria key={gal.actual} url={gal.actual} className="rifa-card-img" titulo={`Video de ${rifa.nombre}`} /> :
             <img
               className="rifa-card-img"
               src={gal.actual}
@@ -2999,7 +3059,7 @@ function RifaCard({ rifa, onSeleccionar, abierta = false, refreshKey = 0 }) {
                 objectFit:'contain',
                 display:'block',
               }}
-            />
+            />}
           </>
         ) : (
           <div style={{ width:'100%', height:'100%', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center' }}>
@@ -3007,6 +3067,8 @@ function RifaCard({ rifa, onSeleccionar, abierta = false, refreshKey = 0 }) {
             <div style={{ fontSize:'.75rem', color:TURQ_DK, fontWeight:600 }}>{rifa.premio}</div>
           </div>
         )}
+
+        {tieneImagen && <ControlesGaleria gal={gal} contador={false} />}
 
         {/* Badge OFERTA sobre la imagen */}
         {tieneOfertas && (

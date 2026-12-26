@@ -17,7 +17,7 @@ import TicketEditable from '../components/TicketEditable';
 import { DEFAULT_DESIGN } from '../components/Ticket';
 import { useAuth } from '../context/AuthContext';
 import { generarImagenVendedor } from '../utils/imagenVendedor';
-import { portadaDe } from '../utils/publicidad';
+import { ACEPTA, esVideo, portadaDe, subirPublicidad } from '../utils/publicidad';
 import ConfigVendedoresRifa, { RECORDATORIO_VENDEDORES_VACIO } from '../components/ConfigVendedoresRifa';
 import { useUbicaciones } from '../components/CampoUbicacion';
 
@@ -3296,30 +3296,43 @@ export default function GestionRifas() {
     setForm(p => ({ ...p, imagen_base64: b64 }));
   };
 
-  // Fotos adicionales: se suben una por una y quedan como URLs (carrusel en la página)
-  const [subiendoFotos, setSubiendoFotos] = useState(false);
+  // Fotos y videos adicionales: se suben uno por uno y quedan como URLs (carrusel en la página)
+  const [subiendoFotos, setSubiendoFotos] = useState('');   // avance de la subida ('' = nada subiendo)
+  const sesionForm = useRef(0);                             // cambia al abrir otra rifa o cerrar el formulario
+  useEffect(() => { sesionForm.current += 1; setSubiendoFotos(''); }, [editId, showForm]);
   const MAX_FOTOS = 10;
   const handleMasFotos = async (e) => {
     const archivos = [...(e.target.files || [])];
     e.target.value = '';
     if (!archivos.length) return;
     const cupo = MAX_FOTOS - (form.imagenes || []).length;
-    if (cupo <= 0) { toast.error(`Máximo ${MAX_FOTOS} fotos adicionales`); return; }
-    setSubiendoFotos(true);
+    if (cupo <= 0) { toast.error(`Máximo ${MAX_FOTOS} fotos o videos adicionales`); return; }
+    const sesion = sesionForm.current;
+    const sigue = () => sesionForm.current === sesion;   // si se cerró o se abrió otra rifa, no se le agrega a esa
+    setSubiendoFotos('Subiendo…');
     let subidas = 0;
     for (const file of archivos.slice(0, cupo)) {
-      if (!file.type.startsWith('image/')) { toast.error(`${file.name} no es una imagen`); continue; }
-      if (file.size > 5 * 1024 * 1024) { toast.error(`${file.name} pesa más de 5MB`); continue; }
+      if (!sigue()) return;
+      const foto = file.type.startsWith('image/');
+      if (foto && file.size > 5 * 1024 * 1024) { toast.error(`${file.name} pesa más de 5MB`); continue; }
       try {
-        const fd = new FormData();
-        fd.append('imagen', file);
-        const r = await API.post('/upload/rifa-foto', fd);
-        setForm(p => ({ ...p, imagenes: [...(p.imagenes || []), r.data.url] }));
+        let url;
+        if (foto) {
+          const fd = new FormData();
+          fd.append('imagen', file);
+          url = (await API.post('/upload/rifa-foto', fd)).data.url;
+        } else {
+          url = await subirPublicidad(file, (t) => { if (sigue()) setSubiendoFotos(t); });
+        }
+        if (!sigue()) return;
+        setForm(p => ({ ...p, imagenes: [...(p.imagenes || []), url] }));
         subidas++;
-      } catch (err) { toast.error(err.response?.data?.error || `No se pudo subir ${file.name}`); }
+      } catch (err) { toast.error(`${file.name}: ${err.response?.data?.error || (foto ? 'no se pudo subir' : err.message)}`); }
+      if (sigue()) setSubiendoFotos('Subiendo…');
     }
-    setSubiendoFotos(false);
-    if (subidas) toast.success(`${subidas} foto${subidas === 1 ? '' : 's'} agregada${subidas === 1 ? '' : 's'}. Guarda la rifa para publicarlas.`);
+    if (!sigue()) return;
+    setSubiendoFotos('');
+    if (subidas) toast.success(`${subidas === 1 ? 'Agregado' : `${subidas} agregados`}. Guarda la rifa para que salga en la página.`);
     if (archivos.length > cupo) toast.info(`Solo se agregaron ${cupo}: el máximo es ${MAX_FOTOS}`);
   };
   const moverFoto = (i, d) => setForm(p => {
@@ -3408,6 +3421,7 @@ export default function GestionRifas() {
     if (form.pago_diferido && !form.fecha_sorteo) { toast.error('Para permitir apartar sin pagar la rifa necesita fecha de sorteo'); return; }
     if (form.recordatorio_vendedores?.activo && !form.recordatorio_vendedores.horas?.length) { toast.error('El mensaje a los vendedores necesita al menos una hora (toca «Agregar hora»)'); return; }
     if (form.recordatorio_vendedores?.activo && !form.recordatorio_vendedores.fechas?.length && !form.recordatorio_vendedores.dias?.length) { toast.error('Marca en el calendario los días en que sale el mensaje a los vendedores'); return; }
+    if (subiendoFotos) { toast.info('Espera a que termine de subir la foto o el video de la rifa'); return; }
     if (subiendoPublicidad.current > 0) { toast.info('Espera a que termine de subir la foto o el video de la publicidad'); return; }
     if (choquesVendedores.current > 0) { toast.error('Dos envíos automáticos a los vendedores quedan a la misma hora: cambia la hora marcada en rojo'); return; }
     const tablita = form.recordatorio_vendedores?.tablita;
@@ -4019,10 +4033,10 @@ export default function GestionRifas() {
                 <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleImagen} />
               </div>
 
-              {/* Más fotos (carrusel tipo Instagram en la página del cliente) */}
+              {/* Más fotos y videos (carrusel tipo Instagram en la página del cliente) */}
               <div className="col-12">
                 <label className="jd-label">
-                  MÁS FOTOS
+                  MÁS FOTOS Y VIDEOS
                   <span style={{ fontSize:'.6rem', color:'var(--jordyn-muted)', fontWeight:600, marginLeft:6, textTransform:'none', letterSpacing:0 }}>
                     (opcional — el cliente las pasa como en Instagram; la de arriba es la primera)
                   </span>
@@ -4030,9 +4044,15 @@ export default function GestionRifas() {
                 <div style={{ display:'flex', gap:10, flexWrap:'wrap', alignItems:'stretch' }}>
                   {(form.imagenes || []).map((u, i) => (
                     <div key={u} style={{ position:'relative', width:104, height:104, borderRadius:10, overflow:'hidden', border:'2px solid var(--jordyn-border)', background:'var(--jordyn-bg2)' }}>
-                      <img src={u.includes('/upload/') ? u.replace('/upload/', '/upload/f_auto,q_auto,c_fill,w_220,h_220/') : u} alt={`Foto ${i + 2}`} style={{ width:'100%', height:'100%', objectFit:'cover', display:'block' }} />
+                      <img src={u.includes('/upload/') ? u.replace('/upload/', '/upload/f_auto,q_auto,c_fill,w_220,h_220/') : portadaDe(u)} alt={`${esVideo(u) ? 'Video' : 'Foto'} ${i + 2}`} style={{ width:'100%', height:'100%', objectFit:'cover', display:'block' }} />
+                      {esVideo(u) && (
+                        <a href={u} target="_blank" rel="noreferrer" aria-label={`Ver el video ${i + 2}`} title="Ver el video"
+                          style={{ position:'absolute', top:'50%', left:'50%', transform:'translate(-50%,-50%)', width:34, height:34, borderRadius:'50%', background:'rgba(0,0,0,.6)', color:'#fff', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'1.2rem', textDecoration:'none' }}>
+                          <i className="bi bi-play-fill"></i>
+                        </a>
+                      )}
                       <span style={{ position:'absolute', top:4, left:4, background:'rgba(0,0,0,.65)', color:'#fff', borderRadius:10, padding:'0 6px', fontSize:'.62rem', fontWeight:800 }}>{i + 2}</span>
-                      <button type="button" onClick={() => setForm(p => ({ ...p, imagenes: p.imagenes.filter((_, j) => j !== i) }))} aria-label={`Quitar la foto ${i + 2}`} title="Quitar"
+                      <button type="button" onClick={() => setForm(p => ({ ...p, imagenes: p.imagenes.filter((_, j) => j !== i) }))} aria-label={`Quitar ${esVideo(u) ? 'el video' : 'la foto'} ${i + 2}`} title="Quitar"
                         style={{ position:'absolute', top:4, right:4, background:'rgba(230,57,70,.9)', border:'none', color:'#fff', borderRadius:6, width:22, height:22, cursor:'pointer', fontSize:'.7rem', lineHeight:1 }}>✕</button>
                       <div style={{ position:'absolute', bottom:4, left:4, right:4, display:'flex', justifyContent:'space-between' }}>
                         <button type="button" onClick={() => moverFoto(i, -1)} disabled={i === 0} aria-label="Mover antes" title="Mover antes"
@@ -4045,14 +4065,14 @@ export default function GestionRifas() {
                   {(form.imagenes || []).length < MAX_FOTOS && (
                     <label style={{ width:104, height:104, borderRadius:10, border:'2px dashed var(--jordyn-border2)', background:'var(--jordyn-bg)', display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', gap:4, cursor: subiendoFotos ? 'wait' : 'pointer', color:'var(--jordyn-primary)', fontSize:'.7rem', fontWeight:700, textAlign:'center' }}>
                       {subiendoFotos
-                        ? <><span className="jd-spinner" style={{ width:20, height:20, borderWidth:2 }}></span>Subiendo…</>
-                        : <><i className="bi bi-images" style={{ fontSize:'1.4rem' }}></i>Agregar fotos</>}
-                      <input type="file" accept="image/*" multiple hidden disabled={subiendoFotos} onChange={handleMasFotos} />
+                        ? <><span className="jd-spinner" style={{ width:20, height:20, borderWidth:2 }}></span>{subiendoFotos}</>
+                        : <><i className="bi bi-images" style={{ fontSize:'1.4rem' }}></i>Agregar foto o video</>}
+                      <input type="file" accept={ACEPTA} multiple hidden disabled={!!subiendoFotos} onChange={handleMasFotos} />
                     </label>
                   )}
                 </div>
                 <div style={{ fontSize:'.66rem', color:'var(--jordyn-muted)', marginTop:6 }}>
-                  Hasta {MAX_FOTOS} fotos, máx 5MB cada una. Puedes elegir varias a la vez. Los cambios se publican al guardar la rifa.
+                  Hasta {MAX_FOTOS} entre fotos (máx 5MB) y videos (máx 3 minutos y 100MB). Puedes elegir varios a la vez. En la página el video arranca solo y sin sonido; el cliente se lo activa con un botón. Los cambios se publican al guardar la rifa.
                 </div>
               </div>
 
