@@ -17,7 +17,7 @@ import TicketEditable from '../components/TicketEditable';
 import { DEFAULT_DESIGN } from '../components/Ticket';
 import { useAuth } from '../context/AuthContext';
 import { generarImagenVendedor } from '../utils/imagenVendedor';
-import { ACEPTA, esVideo, portadaDe, subirPublicidad } from '../utils/publicidad';
+import { ACEPTA, esVideo, portadaDe, subirPublicidad, videoDe } from '../utils/publicidad';
 import ConfigVendedoresRifa, { RECORDATORIO_VENDEDORES_VACIO } from '../components/ConfigVendedoresRifa';
 import { useUbicaciones } from '../components/CampoUbicacion';
 
@@ -3289,7 +3289,19 @@ export default function GestionRifas() {
 
   const handleImagen = async (e) => {
     const file = e.target.files[0];
+    e.target.value = '';
     if (!file) return;
+    if (!file.type.startsWith('image/')) {   // video de principal: queda guardada su portada (ver videoDe)
+      const sesion = sesionForm.current;
+      const sigue = () => sesionForm.current === sesion;
+      setSubiendoFotos('Subiendo…');
+      try {
+        const url = await subirPublicidad(file, (t) => { if (sigue()) setSubiendoFotos(t); });
+        if (sigue()) { setForm(p => ({ ...p, imagen_base64: portadaDe(url) })); toast.success('Video listo. Guarda la rifa para que salga en la página.'); }
+      } catch (err) { toast.error(err.message); }
+      if (sigue()) setSubiendoFotos('');
+      return;
+    }
     if (file.size > 2 * 1024 * 1024) { toast.error('Imagen demasiado grande (máx 2MB)'); return; }
     setForm(p => ({ ...p, imagen_base64: '' }));
     const b64 = await fileToBase64(file);
@@ -3334,6 +3346,24 @@ export default function GestionRifas() {
     setSubiendoFotos('');
     if (subidas) toast.success(`${subidas === 1 ? 'Agregado' : `${subidas} agregados`}. Guarda la rifa para que salga en la página.`);
     if (archivos.length > cupo) toast.info(`Solo se agregaron ${cupo}: el máximo es ${MAX_FOTOS}`);
+  };
+  // Pone de principal una de las adicionales; la que estaba de principal ocupa su lugar
+  const hacerPrincipal = async (i) => {
+    const nueva = form.imagenes[i];
+    let anterior = videoDe(form.imagen_base64);
+    if (anterior.startsWith('data:')) {       // foto recién elegida, sin guardar: se sube primero
+      const sesion = sesionForm.current;
+      setSubiendoFotos('Subiendo…');
+      try {
+        const fd = new FormData();
+        fd.append('imagen', await (await fetch(anterior)).blob(), 'foto.jpg');
+        anterior = (await API.post('/upload/rifa-foto', fd)).data.url;
+      } catch (err) { toast.error(err.response?.data?.error || 'No se pudo cambiar la principal'); anterior = null; }
+      if (sesionForm.current !== sesion) return;
+      setSubiendoFotos('');
+      if (!anterior) return;
+    }
+    setForm(p => ({ ...p, imagen_base64: portadaDe(nueva), imagenes: p.imagenes.flatMap(u => (u !== nueva ? [u] : anterior ? [anterior] : [])) }));
   };
   const moverFoto = (i, d) => setForm(p => {
     const l = [...(p.imagenes || [])]; const j = i + d;
@@ -3445,12 +3475,13 @@ export default function GestionRifas() {
         loteria_ref:           form.loteria_ref  || null,
         tipo:                  form.tipo,
         cifras:                Number(form.cifras) || 3,
-        imagen_url:            form.imagen_base64 || null,
+        // Sin principal, la primera de las adicionales ocupa su lugar
+        imagen_url:            form.imagen_base64 || portadaDe(form.imagenes?.[0]) || null,
         ticket_template_id:    form.ticket_template_id || null,
         ofertas:               form.ofertas || [],
         vendedores_categorias: vendedoresSeleccionados,
         categoria_id:          form.categoria_seleccionada_id || null,
-        imagenes:              form.imagenes || [],
+        imagenes:              (form.imagenes || []).slice(form.imagen_base64 ? 0 : 1),
         publicada:             form.publicada !== false,
         premio_segundo:        form.premio_segundo || '',
         premio_tercero:        form.premio_tercero || '',
@@ -4016,21 +4047,27 @@ export default function GestionRifas() {
 
               {/* Imagen */}
               <div className="col-12">
-                <label className="jd-label">FOTO DEL PREMIO</label>
+                <label className="jd-label">FOTO O VIDEO PRINCIPAL</label>
                 {form.imagen_base64 ? (
                   <div style={{ position: 'relative', width: '100%' }}>
                     <div style={{ width: '100%', aspectRatio: '16/9', background: 'var(--jordyn-bg2)', borderRadius: 10, border: '2px solid var(--jordyn-border)', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <img src={form.imagen_base64} alt="Premio" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', borderRadius: 8, display: 'block' }} />
                     </div>
-                    <button type="button" onClick={() => setForm(p => ({ ...p, imagen_base64: '' }))} style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(230,57,70,0.85)', border: 'none', color: '#fff', borderRadius: 6, padding: '3px 9px', cursor: 'pointer' }}><i className="bi bi-x-lg"></i></button>
+                    {esVideo(videoDe(form.imagen_base64)) && (
+                      <a href={videoDe(form.imagen_base64)} target="_blank" rel="noreferrer" aria-label="Ver el video principal" title="Ver el video"
+                        style={{ position:'absolute', top:'50%', left:'50%', transform:'translate(-50%,-50%)', width:56, height:56, borderRadius:'50%', background:'rgba(0,0,0,.6)', color:'#fff', display:'flex', alignItems:'center', justifyContent:'center', fontSize:'1.8rem', textDecoration:'none' }}>
+                        <i className="bi bi-play-fill"></i>
+                      </a>
+                    )}
+                    <button type="button" aria-label="Quitar la principal" onClick={() => setForm(p => ({ ...p, imagen_base64: '' }))} style={{ position: 'absolute', top: 8, right: 8, background: 'rgba(230,57,70,0.85)', border: 'none', color: '#fff', borderRadius: 6, padding: '3px 9px', cursor: 'pointer' }}><i className="bi bi-x-lg"></i></button>
                   </div>
                 ) : (
-                  <div className="rifa-imagen-upload" onClick={() => fileRef.current?.click()}>
+                  <div className="rifa-imagen-upload" onClick={() => { if (!subiendoFotos) fileRef.current?.click(); }}>
                     <i className="bi bi-image" style={{ fontSize: '2rem', color: 'var(--jordyn-primary)', display: 'block', marginBottom: 6 }}></i>
-                    <div style={{ fontSize: '0.82rem', color: 'var(--jordyn-muted)', fontWeight: 500 }}>Click para subir foto del premio (máx 2MB)</div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--jordyn-muted)', fontWeight: 500 }}>{subiendoFotos || 'Toca para subir la foto (máx 2MB) o el video del premio (máx 3 minutos)'}</div>
                   </div>
                 )}
-                <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleImagen} />
+                <input ref={fileRef} type="file" accept={ACEPTA} style={{ display: 'none' }} onChange={handleImagen} />
               </div>
 
               {/* Más fotos y videos (carrusel tipo Instagram en la página del cliente) */}
@@ -4057,6 +4094,8 @@ export default function GestionRifas() {
                       <div style={{ position:'absolute', bottom:4, left:4, right:4, display:'flex', justifyContent:'space-between' }}>
                         <button type="button" onClick={() => moverFoto(i, -1)} disabled={i === 0} aria-label="Mover antes" title="Mover antes"
                           style={{ background:'rgba(255,255,255,.9)', border:'none', borderRadius:6, width:24, height:22, cursor:'pointer', opacity: i === 0 ? .4 : 1 }}>‹</button>
+                        <button type="button" onClick={() => hacerPrincipal(i)} disabled={!!subiendoFotos} aria-label={`Poner ${esVideo(u) ? 'el video' : 'la foto'} ${i + 2} de principal`} title="Poner de principal"
+                          style={{ background:'#ffc93c', border:'none', borderRadius:6, width:26, height:22, padding:0, cursor:'pointer', color:'#5a4300', fontSize:'.78rem' }}><i className="bi bi-star-fill"></i></button>
                         <button type="button" onClick={() => moverFoto(i, 1)} disabled={i === form.imagenes.length - 1} aria-label="Mover después" title="Mover después"
                           style={{ background:'rgba(255,255,255,.9)', border:'none', borderRadius:6, width:24, height:22, cursor:'pointer', opacity: i === form.imagenes.length - 1 ? .4 : 1 }}>›</button>
                       </div>
@@ -4072,7 +4111,7 @@ export default function GestionRifas() {
                   )}
                 </div>
                 <div style={{ fontSize:'.66rem', color:'var(--jordyn-muted)', marginTop:6 }}>
-                  Hasta {MAX_FOTOS} entre fotos (máx 5MB) y videos (máx 3 minutos y 100MB). Puedes elegir varios a la vez. En la página el video arranca solo y sin sonido; el cliente se lo activa con un botón. Los cambios se publican al guardar la rifa.
+                  Hasta {MAX_FOTOS} entre fotos (máx 5MB) y videos (máx 3 minutos y 100MB). Puedes elegir varios a la vez. Con la ⭐ lo pones de principal. En la página el video arranca solo y sin sonido; el cliente se lo activa con un botón. Los cambios se publican al guardar la rifa.
                 </div>
               </div>
 

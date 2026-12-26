@@ -4,7 +4,7 @@ import API from '../services/api';
 import GanadoresPublico from '../components/GanadoresPublico';
 import { TopCompradores, BurbujaGrupo } from '../components/ComunidadPublico';
 import ResultadosPublico from '../components/ResultadosPublico';
-import { esVideo, portadaDe } from '../utils/publicidad';
+import { esVideo, portadaDe, videoDe } from '../utils/publicidad';
 import { DecoracionFondo, DecoracionSuperior, EfectoDecoracion, useDecoracion } from '../components/DecoracionPublico';
 
 const TURQ    = '#0abfbc';
@@ -917,7 +917,7 @@ function useRifaProgress(rifaId, refreshKey = 0) {
 ═══════════════════════════════════════════════════════════ */
 function useGaleria(rifa) {
   const fotos = useMemo(
-    () => [rifa.imagen_url, ...(Array.isArray(rifa.imagenes) ? rifa.imagenes : [])].filter(Boolean),
+    () => [videoDe(rifa.imagen_url), ...(Array.isArray(rifa.imagenes) ? rifa.imagenes : [])].filter(Boolean),
     [rifa.imagen_url, rifa.imagenes]);
   const [pos, setPos] = useState(0);
   const idx = Math.min(pos, Math.max(fotos.length - 1, 0));

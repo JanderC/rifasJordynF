@@ -14,6 +14,10 @@ const RE_VIDEO = /\/api\/videos\/[a-f0-9]{32}\.mp4$/;
 export const esVideo = (url) => RE_VIDEO.test(String(url || ''));
 // La foto que representa a la publicidad: la portada si es un video, ella misma si es una foto
 export const portadaDe = (url) => (esVideo(url) ? url.replace(/\.mp4$/, '.jpg') : url);
+// Al revés: el video de una portada (cualquier otra foto queda igual). Cuando la principal de la rifa es
+// un video se guarda su portada: el panel, la tablita y WhatsApp siguen usando una foto, y la página
+// del cliente saca de ahí el video.
+export const videoDe = (url) => String(url || '').replace(/(\/api\/videos\/[a-f0-9]{32})\.jpg$/, '$1.mp4');
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
