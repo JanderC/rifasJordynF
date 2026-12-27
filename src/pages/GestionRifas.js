@@ -44,7 +44,7 @@ const emptyForm = {
   publicada: true,                 // sale en la página del cliente y la ofrece el bot
   premio_segundo: '',              // 2.º premio (opcional)
   premio_tercero: '',              // 3.er premio (opcional)
-  premios_extra: [],               // premios especiales [{ nombre, detalle, requisito, fecha_tope }]
+  premios_extra: [],               // premios especiales [{ nombre, detalle, requisito, fecha_sorteo }]
   pago_diferido: false,            // se puede apartar sin pagar
   diferido_limite_horas: 3,        // se paga hasta X horas antes del sorteo
   diferido_max_numeros: 10,        // tope de números sin pagar por persona
@@ -3406,7 +3406,7 @@ export default function GestionRifas() {
       publicada:                 r.publicada !== false,
       premio_segundo:            r.premio_segundo || '',
       premio_tercero:            r.premio_tercero || '',
-      premios_extra:             Array.isArray(r.premios_extra) ? r.premios_extra.map(p => ({ nombre: p.nombre || '', detalle: p.detalle || '', requisito: p.requisito || '', fecha_tope: p.fecha_tope || '' })) : [],
+      premios_extra:             Array.isArray(r.premios_extra) ? r.premios_extra.map(p => ({ nombre: p.nombre || '', detalle: p.detalle || '', requisito: p.requisito || '', fecha_sorteo: p.fecha_sorteo || p.fecha_tope || '' })) : [],
       pago_diferido:             !!r.pago_diferido,
       diferido_limite_horas:     r.diferido_limite_horas ?? 3,
       diferido_max_numeros:      r.diferido_max_numeros ?? 10,
@@ -4349,7 +4349,7 @@ export default function GestionRifas() {
                   <label className="jd-label" style={{ fontSize: '.7rem' }}>
                     <i className="bi bi-gift-fill me-1" style={{ color: 'var(--jordyn-gold)' }}></i>PREMIOS ESPECIALES
                     <span style={{ fontSize:'.6rem', color:'var(--jordyn-muted)', fontWeight:600, marginLeft:6, textTransform:'none', letterSpacing:0 }}>
-                      (opcional — premios aparte con su requisito y su fecha tope; salen en la página del cliente y los explica el bot)
+                      (opcional — premios aparte con su requisito y el día que juegan; salen en la página del cliente y los explica el bot)
                     </span>
                   </label>
                   <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
@@ -4369,9 +4369,9 @@ export default function GestionRifas() {
                               onChange={e => setForm(f => ({ ...f, premios_extra: f.premios_extra.map((x, j) => j === i ? { ...x, requisito: e.target.value } : x) }))} />
                           </div>
                           <div className="col-12 col-md-5">
-                            <label className="jd-label" style={{ fontSize:'.58rem' }}>FECHA TOPE</label>
-                            <input className="jd-input" type="date" value={p.fecha_tope || ''} aria-label={`Fecha tope del premio especial ${i + 1}`}
-                              onChange={e => setForm(f => ({ ...f, premios_extra: f.premios_extra.map((x, j) => j === i ? { ...x, fecha_tope: e.target.value } : x) }))} />
+                            <label className="jd-label" style={{ fontSize:'.58rem' }}>FECHA DEL SORTEO</label>
+                            <input className="jd-input" type="date" value={p.fecha_sorteo || ''} aria-label={`Fecha del sorteo del premio especial ${i + 1}`}
+                              onChange={e => setForm(f => ({ ...f, premios_extra: f.premios_extra.map((x, j) => j === i ? { ...x, fecha_sorteo: e.target.value } : x) }))} />
                           </div>
                           <div className="col-12">
                             <input className="jd-input" value={p.detalle} maxLength={200} placeholder="Detalle adicional (opcional)" aria-label={`Detalle del premio especial ${i + 1}`}
@@ -4383,13 +4383,13 @@ export default function GestionRifas() {
                   </div>
                   {(form.premios_extra || []).length < 12 && (
                     <button type="button" className="btn-jordyn-outline" style={{ fontSize:'.75rem', marginTop:8 }}
-                      onClick={() => setForm(f => ({ ...f, premios_extra: [...(f.premios_extra || []), { nombre: '', detalle: '', requisito: '', fecha_tope: '' }] }))}>
+                      onClick={() => setForm(f => ({ ...f, premios_extra: [...(f.premios_extra || []), { nombre: '', detalle: '', requisito: '', fecha_sorteo: '' }] }))}>
                       <i className="bi bi-plus me-1"></i>Agregar premio especial
                     </button>
                   )}
                   {(form.premios_extra || []).length > 0 && (
                     <div style={{ fontSize:'.68rem', color:'var(--jordyn-muted)', marginTop:6 }}>
-                      Pasada la fecha tope, el premio especial deja de mostrarse en la página y el bot deja de ofrecerlo.
+                      Cada premio especial juega una sola vez, ese día. Al día siguiente deja de mostrarse en la página y el bot deja de ofrecerlo.
                     </div>
                   )}
                 </div>

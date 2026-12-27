@@ -1074,9 +1074,12 @@ function ControlesGaleria({ gal, contador = true }) {
 ═══════════════════════════════════════════════════════════ */
 const MEDALLAS_PREMIO = ['🥇', '🥈', '🥉'];
 const hoyCaracas = () => new Date().toLocaleDateString('en-CA', { timeZone: TZ_NEGOCIO });
-// Premios especiales que siguen vigentes (sin fecha tope o con la fecha por llegar)
+// Cada premio especial juega una sola vez, en su propia fecha (los guardados antes la traen como fecha_tope)
+const fechaEspecial = (p) => p.fecha_sorteo || p.fecha_tope || '';
+const juegaEspecial = (p) => `Juega el ${parseFecha(fechaEspecial(p)).toLocaleDateString('es-CO', { weekday:'long', day:'numeric', month:'long', timeZone: TZ_NEGOCIO }).replace(',', '')}`;
+// Los que todavía no se han sorteado (el día del sorteo aún se muestran)
 const especialesDe = (rifa) => (Array.isArray(rifa?.premios_extra) ? rifa.premios_extra : [])
-  .filter(p => p?.nombre && (!p.fecha_tope || p.fecha_tope >= hoyCaracas()));
+  .filter(p => p?.nombre && (!fechaEspecial(p) || fechaEspecial(p) >= hoyCaracas()));
 // ¿La rifa tiene 2.º/3.er premio o premios especiales que mostrar?
 const tienePremiosExtra = (rifa) => !!(rifa?.premio_segundo || rifa?.premio_tercero || especialesDe(rifa).length);
 
@@ -1110,7 +1113,7 @@ function PremiosRifa({ rifa, oscuro = false }) {
       </div>
       </>}
 
-      {/* Premios especiales: aparte, con su requisito y su fecha tope */}
+      {/* Premios especiales: aparte, con su requisito y el día que juegan */}
       {especiales.length > 0 && (
         <div style={{ marginTop: lista.length > 1 ? 14 : 0 }}>
           <div style={{ ...titulo, color: oscuro ? '#ffd166' : '#b8860b' }}>
@@ -1126,7 +1129,7 @@ function PremiosRifa({ rifa, oscuro = false }) {
                   <b>{p.nombre}</b>
                   {p.detalle && <small>{p.detalle}</small>}
                   {p.requisito && <small style={{ opacity:1, fontWeight:700, color: oscuro ? '#ffd166' : '#b8860b' }}>✔ {p.requisito}</small>}
-                  {p.fecha_tope && <small>⏰ Hasta el {fmtF(p.fecha_tope)}</small>}
+                  {fechaEspecial(p) && <small style={{ opacity:1, fontWeight:700 }}>📅 {juegaEspecial(p)}</small>}
                 </span>
               </div>
             ))}
@@ -3173,7 +3176,11 @@ function RifaCard({ rifa, onSeleccionar, abierta = false, refreshKey = 0 }) {
           <div style={{ fontSize:'.76rem', color:'#b8860b', fontWeight:700, background:'#fff8e1', border:'1px solid #ffe082', borderRadius:10, padding:'6px 10px', marginTop:-4, marginBottom:12, lineHeight:1.5 }}>
             {rifa.premio_segundo && <div>🥈 {rifa.premio_segundo}</div>}
             {rifa.premio_tercero && <div>🥉 {rifa.premio_tercero}</div>}
-            {especialesDe(rifa).length > 0 && <div>🎁 {especialesDe(rifa).map(p => p.nombre).join(' · ')}</div>}
+            {especialesDe(rifa).map((p, i) => (
+              <div key={i}>🎁 {p.nombre}
+                {(p.requisito || fechaEspecial(p)) && <div style={{ fontSize:'.62rem', fontWeight:500, opacity:.85 }}>{[p.requisito, fechaEspecial(p) && juegaEspecial(p)].filter(Boolean).join(' · ')}</div>}
+              </div>
+            ))}
           </div>
         )}
         {rifa.pago_diferido && <div style={{ marginBottom:12 }}><EtiquetaApartado rifa={rifa} estilo={{ display:'inline-block' }} /></div>}
