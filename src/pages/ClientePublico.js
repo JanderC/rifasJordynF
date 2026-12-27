@@ -744,6 +744,32 @@ const injectStyles = () => {
     .compra-acciones { display:flex; gap:10px; margin-top:16px; }
     .compra-atras { flex:0 0 56px; border:1.5px solid ${TURQ}44; background:#fff; color:${TURQ_DK}; border-radius:14px; font-size:1.4rem; font-weight:800; cursor:pointer; }
     @media (max-width:380px) { .compra-metodos { grid-template-columns:1fr; } }
+    /* Ventana sobre el formulario: pagar de una vez o apartar */
+    .ventana-fondo { position:fixed; inset:0; z-index:10; background:rgba(8,24,24,.6); display:flex; align-items:center; justify-content:center; padding:18px; animation:ventanaFondo .2s ease; }
+    .ventana { position:relative; background:#fff; border-radius:24px; width:100%; max-width:430px; max-height:90vh; overflow-y:auto; padding:26px 22px 22px;
+      box-shadow:0 30px 80px rgba(0,0,0,.45); animation:ventanaEntra .28s cubic-bezier(.2,.9,.3,1.2); }
+    @keyframes ventanaFondo { from { opacity:0; } to { opacity:1; } }
+    @keyframes ventanaEntra { from { opacity:0; transform:translateY(24px) scale(.94); } to { opacity:1; transform:none; } }
+    .ventana-x { position:absolute; top:12px; right:12px; width:32px; height:32px; border-radius:50%; border:none; background:#eef5f5; color:${DARK}; cursor:pointer; font-size:.9rem; }
+    .ventana-titulo { font-size:1.2rem; font-weight:900; color:${DARK}; text-align:center; padding:0 30px; line-height:1.3; }
+    .ventana-sub { text-align:center; font-size:.84rem; color:${DARK}99; margin:4px 0 18px; }
+    .ventana-op { display:flex; align-items:center; gap:14px; width:100%; text-align:left; border:2px solid ${TURQ}; background:${TURQ}0d; border-radius:18px; padding:16px 14px; cursor:pointer;
+      font-family:'Poppins',sans-serif; color:${DARK}; transition:transform .15s, box-shadow .15s; }
+    .ventana-op + .ventana-op { margin-top:12px; }
+    .ventana-op:not(:disabled):hover { transform:translateY(-2px); box-shadow:0 10px 24px rgba(0,60,60,.14); }
+    .ventana-op:disabled { opacity:.55; cursor:not-allowed; }
+    .ventana-op .ico { font-size:1.7rem; line-height:1; }
+    .ventana-op > span:nth-child(2) { flex:1; min-width:0; }
+    .ventana-op b { display:block; font-size:1rem; font-weight:800; }
+    .ventana-op small { display:block; font-size:.76rem; color:${DARK}99; margin-top:2px; line-height:1.4; }
+    .ventana-op i { color:${TURQ_DK}; font-size:1.1rem; }
+    .ventana-op.morado { border-color:#7c3aed; background:rgba(124,58,237,.06); }
+    .ventana-op.morado i { color:#7c3aed; }
+    .ventana-pasos { list-style:none; counter-reset:p; margin:18px 0 0; padding:0; display:flex; flex-direction:column; gap:12px; }
+    .ventana-pasos li { counter-increment:p; display:flex; gap:12px; font-size:.87rem; line-height:1.5; color:${DARK}; text-align:left; }
+    .ventana-pasos li::before { content:counter(p); flex:0 0 26px; height:26px; border-radius:50%; background:#7c3aed; color:#fff; font-weight:800; font-size:.8rem; display:flex; align-items:center; justify-content:center; }
+    .ventana-ojo { margin-top:14px; background:#fff8e8; border:1.5px solid #ffd166; border-radius:12px; padding:10px 12px; font-size:.8rem; color:#7a5c00; line-height:1.45; text-align:left; }
+    @media (prefers-reduced-motion: reduce) { .ventana, .ventana-fondo { animation:none; } }
 
     /* ══════════ Efectos de entrada (solo visuales) ══════════ */
     /* Cinta en movimiento con los datos de la rifa principal */
@@ -1423,11 +1449,13 @@ function ModalReserva({ rifa, numeros: numerosRaw, onClose, onSuccess }) {
   const [conflictos, setConflictos] = useState([]);
   const [acepta,     setAcepta]   = useState(false);
   const fileRef = useRef();
-  // Rifas con pago diferido: el cliente elige pagar ya o apartar y pagar después
+  // Rifas con pago diferido: después de sus datos, una ventana le pregunta si paga ya o aparta
   const puedeApartar = !!rifa.pago_diferido;
   const [modo,     setModo]     = useState('pagar');   // 'pagar' | 'apartar'
   const [apartado, setApartado] = useState(null);      // respuesta del servidor si apartó
   const apartar = puedeApartar && modo === 'apartar';
+  const [ventana,  setVentana]  = useState(null);      // null | 'elegir' | 'apartar' (cómo funciona el apartado)
+  const maxApartar = Number(rifa.diferido_max_numeros) || 10;
 
   /* ── Tasas desde /api/tasas/hoy ── */
 const tasasHoy = useTasasHoy();
@@ -1462,7 +1490,12 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
     if (form.telefono.replace(/\D/g,'').length < 7) { setError('Escribe tu WhatsApp: por ahí te llega tu ticket'); return false; }
     setError(''); return true;
   };
-  const irAPago = () => { if (validarDatos()) { setPaso('pago'); setTimeout(() => document.getElementById('compra-arriba')?.scrollIntoView({ behavior:'smooth', block:'start' }), 50); } };
+  const continuar = () => {
+    if (!validarDatos()) return;
+    if (puedeApartar) setVentana('elegir'); else irAPago();
+  };
+  const cerrarVentana = () => { if (sending) return; setVentana(null); setModo('pagar'); setError(''); };
+  const irAPago = () => { setVentana(null); setModo('pagar'); setError(''); setPaso('pago'); setTimeout(() => document.getElementById('compra-arriba')?.scrollIntoView({ behavior:'smooth', block:'start' }), 50); };
   const copiarTodo = async () => {
     const info = METODOS_PAGO[form.metodo_pago];
     if (!info) return;
@@ -1497,6 +1530,7 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
       setApartado(r.data.apartado ? r.data : null);
       setReservaIds(ids);
       setConflictos(r.data.conflictos || []);
+      setVentana(null);
       setStep(2);
       onSuccess?.();
     } catch (e) {
@@ -1526,6 +1560,23 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
   /* ── Calcular precio en moneda del método ── */
   const convTotal    = calcularPrecioMetodo(totalReal,   form.metodo_pago, tasaBs, copUsd, copUsdBs, rifa.moneda);
   const convUnitario = calcularPrecioMetodo(rifa.precio, form.metodo_pago, tasaBs, copUsd, copUsdBs, rifa.moneda);
+
+  const varios = numeros.length > 1;
+  const avisoError = error && (
+    <div role="alert" style={{ background:'#fff0f0', border:'1px solid #ffcccc', borderRadius:8, padding:'8px 12px', marginTop:10, fontSize:'.78rem', color:'#c0392b', fontWeight:500 }}>⚠️ {error}</div>
+  );
+  const terminos = (
+    <label style={{ display:'flex', gap:10, alignItems:'flex-start', marginTop:16, cursor:'pointer', fontSize:'.78rem', color:`${DARK}aa`, lineHeight:1.5, textAlign:'left' }}>
+      <input type="checkbox" checked={acepta} onChange={e => setAcepta(e.target.checked)}
+        style={{ marginTop:3, width:16, height:16, accentColor:TURQ_DK, flexShrink:0 }} />
+      <span>
+        Soy mayor de 18 años y acepto los{' '}
+        <Link to="/terminos" target="_blank" style={{ color:TURQ_DK, fontWeight:600 }}>Términos y Condiciones</Link>{' '}y la{' '}
+        <Link to="/privacidad" target="_blank" style={{ color:TURQ_DK, fontWeight:600 }}>Política de Privacidad</Link>,
+        incluido el tratamiento de mis datos para gestionar mi compra.
+      </span>
+    </label>
+  );
 
   return (
     <div onClick={e => e.target === e.currentTarget && onClose()}
@@ -1592,20 +1643,6 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
               </div>
               <button type="button" className="compra-volver" onClick={onClose}>‹ Cambiar números</button>
 
-              {/* Pagar ahora o apartar (solo en rifas con pago diferido) */}
-              {puedeApartar && (
-                <div className="modo-pago" role="radiogroup" aria-label="¿Cómo quieres hacerlo?">
-                  <button type="button" role="radio" aria-checked={!apartar} className={!apartar ? 'on' : ''} onClick={() => { setModo('pagar'); setError(''); }}>
-                    <b>💳 Pagar ahora</b>
-                    <span>Subes el comprobante y recibes tu ticket al verificarlo.</span>
-                  </button>
-                  <button type="button" role="radio" aria-checked={apartar} className={apartar ? 'on morado' : ''} onClick={() => { setModo('apartar'); setError(''); }}>
-                    <b>🔖 Apartar y pagar después</b>
-                    <span>{rifa.pago_hasta_texto ? `Pagas hasta el ${rifa.pago_hasta_texto}` : 'Pagas antes del sorteo'}</span>
-                  </button>
-                </div>
-              )}
-
               <div className="compra-titulo"><span>👤</span> Tus datos</div>
               <div className="compra-caja">
                 <label className="pub-label">Nombre y apellido *</label>
@@ -1620,21 +1657,13 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
                     onChange={e => upd('telefono', e.target.value.replace(/\D/g,'').slice(0,12))}
                     placeholder="4121234567" type="tel" autoComplete="tel-national" />
                 </div>
-                <div style={{ fontSize:'.7rem', color:`${DARK}77`, marginTop:5 }}>Por aquí te llega tu ticket{apartar ? ' y te recordamos el pago' : ''}.</div>
+                <div style={{ fontSize:'.7rem', color:`${DARK}77`, marginTop:5 }}>Por aquí te llega tu ticket.</div>
               </div>
 
-              {apartar && (
-                <div style={{ background:'rgba(124,58,237,.06)', border:'1.5px solid rgba(124,58,237,.25)', borderRadius:14, padding:'14px 16px', marginTop:16, fontSize:'.84rem', color:DARK, lineHeight:1.6 }}>
-                  <div style={{ fontWeight:800, color:'#6d28d9', marginBottom:4 }}>🔖 Así funciona el apartado</div>
-                  Tu{numeros.length > 1 ? 's números quedan guardados' : ' número queda guardado'} a tu nombre sin pagar todavía.
-                  Tienes hasta el <strong>{rifa.pago_hasta_texto || 'día del sorteo'}</strong> para pagar <strong>{fmt(totalReal)}</strong>.
-                  Te lo recordamos por WhatsApp. Si no pagas a tiempo, {numeros.length > 1 ? 'se liberan' : 'se libera'}.
-                </div>
-              )}
               </>)}
 
               {/* ── Método de pago ── */}
-              {paso === 'pago' && !apartar && (<>
+              {paso === 'pago' && (<>
               <button type="button" className="compra-volver" onClick={() => { setPaso('datos'); setError(''); }}>‹ Volver a mis datos</button>
               <div className="compra-titulo" style={{ marginTop:4 }}><span>💳</span> Método de pago</div>
               <div style={{ fontSize:'.8rem', color:`${DARK}88`, marginTop:-6, marginBottom:12 }}>Elige con qué vas a pagar: te mostramos el monto exacto y los datos.</div>
@@ -1724,44 +1753,27 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
               })()}
               </>)}
 
-              {/* Términos: al final de cada camino (apartar en el paso de datos, pagar en el de pago) */}
-              {(apartar || paso === 'pago') && (
-                <label style={{ display:'flex', gap:10, alignItems:'flex-start', marginTop:16, cursor:'pointer', fontSize:'.78rem', color:`${DARK}aa`, lineHeight:1.5 }}>
-                  <input type="checkbox" checked={acepta} onChange={e => setAcepta(e.target.checked)}
-                    style={{ marginTop:3, width:16, height:16, accentColor:TURQ_DK, flexShrink:0 }} />
-                  <span>
-                    Soy mayor de 18 años y acepto los{' '}
-                    <Link to="/terminos" target="_blank" style={{ color:TURQ_DK, fontWeight:600 }}>Términos y Condiciones</Link>{' '}y la{' '}
-                    <Link to="/privacidad" target="_blank" style={{ color:TURQ_DK, fontWeight:600 }}>Política de Privacidad</Link>,
-                    incluido el tratamiento de mis datos para gestionar mi compra.
-                  </span>
-                </label>
-              )}
+              {/* Términos: al confirmar el pago (al apartar salen en su ventana) */}
+              {paso === 'pago' && terminos}
 
-              {error && (
-                <div style={{ background:'#fff0f0', border:'1px solid #ffcccc', borderRadius:8, padding:'8px 12px', marginTop:10, fontSize:'.78rem', color:'#c0392b', fontWeight:500 }}>⚠️ {error}</div>
-              )}
+              {!ventana && avisoError}
 
               <div className="compra-acciones">
-                {paso === 'pago' && !apartar && (
-                  <button type="button" className="compra-atras" onClick={() => { setPaso('datos'); setError(''); }} aria-label="Volver a mis datos">‹</button>
-                )}
-                {paso === 'datos' && !apartar ? (
-                  <button className="pub-btn" onClick={irAPago} style={{ flex:1, justifyContent:'center', fontSize:'1rem', padding:'16px', borderRadius:14 }}>
+                {paso === 'datos' ? (
+                  <button className="pub-btn" onClick={continuar} style={{ flex:1, justifyContent:'center', fontSize:'1rem', padding:'16px', borderRadius:14 }}>
                     Continuar <span style={{ fontSize:'1.1rem' }}>→</span>
                   </button>
-                ) : (
-                  <button className="pub-btn" onClick={() => { if (apartar && !validarDatos()) return; handleEnviar(); }} disabled={sending || (!apartar && (!form.metodo_pago || !imgB64))}
+                ) : (<>
+                  <button type="button" className="compra-atras" onClick={() => { setPaso('datos'); setError(''); }} aria-label="Volver a mis datos">‹</button>
+                  <button className="pub-btn" onClick={handleEnviar} disabled={sending || !form.metodo_pago || !imgB64}
                     style={{ flex:1, justifyContent:'center', fontSize:'1rem', padding:'16px', borderRadius:14 }}>
                     {sending
                       ? <><span style={{ display:'inline-block', animation:'spin .8s linear infinite' }}>⏳</span> Enviando...</>
-                      : apartar
-                        ? `🔖 Apartar ${numeros.length > 1 ? `${numeros.length} números` : 'mi número'} · pagar después`
-                        : `Confirmar ${numeros.length > 1 ? `${numeros.length} números` : 'compra'} →`}
+                      : `Confirmar ${numeros.length > 1 ? `${numeros.length} números` : 'compra'} →`}
                   </button>
-                )}
+                </>)}
               </div>
-              {paso === 'pago' && !apartar && (!form.metodo_pago || !imgB64) && (
+              {paso === 'pago' && (!form.metodo_pago || !imgB64) && (
                 <div style={{ fontSize:'.7rem', color:`${DARK}66`, textAlign:'center', marginTop:6 }}>
                   {!form.metodo_pago ? 'Elige un método de pago para continuar.' : 'Adjunta la captura del pago para confirmar.'}
                 </div>
@@ -1873,6 +1885,51 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
           )}
         </div>
       </div>
+
+      {/* Ventana sobre el formulario: ¿paga de una vez o aparta? → cómo funciona el apartado */}
+      {ventana && (
+        <div className="ventana-fondo" onClick={e => e.target === e.currentTarget && cerrarVentana()}>
+          <div className="ventana" role="dialog" aria-modal="true" aria-labelledby="ventana-titulo" key={ventana}>
+            <button type="button" className="ventana-x" onClick={cerrarVentana} aria-label="Cerrar">✕</button>
+            {ventana === 'elegir' ? (<>
+              <div id="ventana-titulo" className="ventana-titulo">¿Cómo quieres hacerlo?</div>
+              <div className="ventana-sub">{varios ? `Tus números ${numeros.join(', ')}` : `Tu número ${numeros[0]}`} · <strong>{fmt(totalReal)}</strong></div>
+              <button type="button" className="ventana-op" onClick={irAPago}>
+                <span className="ico">💳</span>
+                <span><b>Pagar de una vez</b><small>Te mostramos los datos de pago y subes tu comprobante.</small></span>
+                <i className="bi bi-chevron-right"></i>
+              </button>
+              <button type="button" className="ventana-op morado" disabled={numeros.length > maxApartar} onClick={() => { setModo('apartar'); setError(''); setVentana('apartar'); }}>
+                <span className="ico">🔖</span>
+                <span><b>Apartar y pagar después</b><small>{numeros.length > maxApartar
+                  ? `Se puede${maxApartar === 1 ? "" : "n"} apartar hasta ${maxApartar} número${maxApartar === 1 ? "" : "s"} sin pagar.`
+                  : rifa.pago_hasta_texto ? `Tienes hasta el ${rifa.pago_hasta_texto}.` : 'Pagas antes del sorteo.'}</small></span>
+                <i className="bi bi-chevron-right"></i>
+              </button>
+            </>) : (<>
+              <div id="ventana-titulo" className="ventana-titulo">🔖 Así funciona el apartado</div>
+              <ol className="ventana-pasos">
+                <li><span>{varios ? <>Tus números <b>{numeros.join(', ')}</b> quedan guardados</> : <>Tu número <b>{numeros[0]}</b> queda guardado</>} a tu nombre, sin pagar todavía.</span></li>
+                <li><span>Tienes hasta el <b>{rifa.pago_hasta_texto || 'día del sorteo'}</b> para pagar <b>{fmt(totalReal)}</b>.</span></li>
+                <li><span>Te llegarán <b>recordatorios por WhatsApp</b> al {form.codPais} {form.telefono}.</span></li>
+                <li><span>Para pagar, entra a esta página, toca <b>«Apartados»</b> y sube tu comprobante. Al verificarlo te llega tu ticket.</span></li>
+              </ol>
+              <div className="ventana-ojo">⚠️ Si no pagas a tiempo, {varios ? 'tus números se liberan' : 'tu número se libera'} y otra persona {varios ? 'los' : 'lo'} puede comprar.</div>
+              {terminos}
+              {avisoError}
+              <div className="compra-acciones">
+                <button type="button" className="compra-atras" disabled={sending} onClick={() => { setModo('pagar'); setError(''); setVentana('elegir'); }} aria-label="Volver">‹</button>
+                <button type="button" className="pub-btn" onClick={handleEnviar} disabled={sending}
+                  style={{ flex:1, justifyContent:'center', fontSize:'.98rem', padding:'15px 12px', borderRadius:14, background:'linear-gradient(135deg,#7c3aed,#a855f7)', boxShadow:'0 8px 24px rgba(124,58,237,.35)' }}>
+                  {sending
+                    ? <><span style={{ display:'inline-block', animation:'spin .8s linear infinite' }}>⏳</span> Apartando...</>
+                    : `Apartar ${varios ? `mis ${numeros.length} números` : 'mi número'}`}
+                </button>
+              </div>
+            </>)}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
