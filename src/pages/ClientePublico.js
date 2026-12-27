@@ -819,6 +819,21 @@ const injectStyles = () => {
       position:sticky; bottom:14px; z-index:50;
       animation:fadeUp .22s ease;
     }
+    /* Botón «Siguiente»: late, lo cruza un destello y la flecha empuja hacia adelante */
+    .btn-siguiente { position:relative; overflow:hidden; flex-shrink:0; justify-content:center; gap:12px;
+      border-radius:50px; padding:15px 34px; font-size:1.05rem; font-weight:800; letter-spacing:.3px; }
+    .btn-siguiente:not(:disabled) { animation:sigLatido 1.5s ease-in-out infinite; }
+    .btn-siguiente:not(:disabled)::before { content:''; position:absolute; top:0; bottom:0; left:-60%; width:40%; pointer-events:none;
+      background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent); transform:skewX(-18deg); animation:sigDestello 2.4s ease-in-out infinite; }
+    .btn-siguiente i { font-size:1.25rem; line-height:1; display:inline-flex; animation:sigFlecha .9s ease-in-out infinite; }
+    @keyframes sigLatido { 0%,100% { transform:scale(1); box-shadow:0 0 0 0 ${TURQ}99, 0 8px 24px ${TURQ}55; } 50% { transform:scale(1.025); box-shadow:0 0 0 9px ${TURQ}00, 0 10px 30px ${TURQ}99; } }
+    @keyframes sigDestello { 0% { left:-60%; } 55%,100% { left:130%; } }
+    @keyframes sigFlecha { 0%,100% { transform:translateX(0); } 50% { transform:translateX(7px); } }
+    @media (max-width:640px) { .btn-siguiente { width:100%; } }
+    @media (prefers-reduced-motion: reduce) {
+      .btn-siguiente, .btn-siguiente i { animation:none !important; }
+      .btn-siguiente::before { display:none; }
+    }
   `;
   document.head.appendChild(s);
 };
@@ -2119,6 +2134,14 @@ function ModalMisApartados({ onClose, onPagado }) {
    Sin cuadrícula: el cliente busca un número, ve si está libre
    y lo agrega al carrito. Reutiliza ModalReserva, ofertas y carrito.
 ═══════════════════════════════════════════════════════════ */
+// Pasa de elegir los números a los datos y el pago. faltan: los que restan para la venta mínima
+const BotonSiguiente = ({ faltan, minimo, onClick }) => (
+  <button type="button" className="pub-btn btn-siguiente" onClick={onClick} disabled={faltan > 0}
+    title={faltan > 0 ? `La venta mínima es de ${minimo} números` : undefined}>
+    {faltan > 0 ? `Elige ${faltan} más (mínimo ${minimo})` : <>Siguiente <i className="bi bi-arrow-right" aria-hidden="true"></i></>}
+  </button>
+);
+
 function BuscadorNumeros4({ rifa, onComprar }) {
   const fmt = fmtDe(rifa);
   const cifras   = Number(rifa.cifras) || 4;
@@ -2538,11 +2561,7 @@ function BuscadorNumeros4({ rifa, onComprar }) {
                 )}
                 <div style={{ fontSize:'1.2rem', color: ofertaInfo ? VERDE : '#fff', fontWeight:900 }}>{fmt(totalReal)}</div>
               </div>
-              <button className="pub-btn" onClick={() => onComprar(sel)} disabled={faltanMin > 0}
-                title={faltanMin > 0 ? `La venta mínima es de ${minimo} números` : undefined}
-                style={{ flexShrink:0, borderRadius:14, padding:'12px 22px', fontSize:'.9rem', boxShadow:`0 8px 24px ${TURQ}55` }}>
-                {faltanMin > 0 ? `Elige ${faltanMin} más (mínimo ${minimo})` : `🎟 ${sel.length > 1 ? `Comprar ${sel.length} números` : 'Comprar número'}`}
-              </button>
+              <BotonSiguiente faltan={faltanMin} minimo={minimo} onClick={() => onComprar(sel)} />
             </div>
           </div>
         </div>
@@ -2990,13 +3009,7 @@ function GridNumeros({ rifa, onComprar }) {
               </div>
 
               {/* Botón */}
-              <button className="pub-btn" onClick={() => onComprar(selArr)} disabled={selArr.length < (Number(rifa.venta_minima) || 1)}
-                title={selArr.length < (Number(rifa.venta_minima) || 1) ? `La venta mínima es de ${rifa.venta_minima} números` : undefined}
-                style={{ flexShrink:0, borderRadius:14, padding:'12px 22px', fontSize:'.9rem', boxShadow:`0 8px 24px ${TURQ}55` }}>
-                {selArr.length < (Number(rifa.venta_minima) || 1)
-                  ? `Elige ${(Number(rifa.venta_minima) || 1) - selArr.length} más (mínimo ${rifa.venta_minima})`
-                  : `🎟 ${selArr.length > 1 ? `Comprar ${selArr.length} números` : 'Comprar número'}`}
-              </button>
+              <BotonSiguiente faltan={(Number(rifa.venta_minima) || 1) - selArr.length} minimo={rifa.venta_minima} onClick={() => onComprar(selArr)} />
             </div>
           </div>
         </div>
