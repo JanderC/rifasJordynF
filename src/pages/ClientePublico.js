@@ -743,10 +743,6 @@ const injectStyles = () => {
     .compra-datos { margin-top:12px; }
     .compra-datos .pago-inline-card { margin-top:0 !important; }
     .compra-copiar-todo { border:1px solid ${TURQ}44; background:#fff; color:${TURQ_DK}; border-radius:20px; padding:4px 11px; font-size:.7rem; font-weight:800; cursor:pointer; font-family:'Poppins',sans-serif; }
-    .compra-ref { display:flex; align-items:center; gap:8px; border:1.5px solid #d9e8e8; border-radius:14px; padding:6px 6px 6px 14px; background:#fff; }
-    .compra-ref span { color:${DARK}66; font-weight:800; }
-    .compra-ref input { flex:1; min-width:0; border:none; outline:none; font-family:'Poppins',sans-serif; font-size:1rem; font-weight:800; letter-spacing:3px; color:${DARK}; background:transparent; }
-    .compra-ref button { border:none; background:${DARK}; color:#fff; border-radius:10px; padding:8px 12px; font-size:.7rem; font-weight:800; cursor:pointer; font-family:'Poppins',sans-serif; }
     .compra-subir { border:2px dashed #c0dede; border-radius:16px; padding:18px 14px; text-align:center; cursor:pointer; background:#f8fdfd; transition:all .15s; }
     .compra-subir.listo { border-color:${TURQ}; background:${TURQ}08; }
     .compra-subir.falta { border-color:#ff6b6b; background:#fff5f5; }
@@ -1444,7 +1440,7 @@ function ModalReserva({ rifa, numeros: numerosRaw, onClose, onSuccess }) {
 
   const [step,       setStep]     = useState(1);
   const [paso,       setPaso]     = useState('datos');   // dentro del paso 1: 'datos' → 'pago'
-  const [form,       setForm]     = useState({ nombre:'', codPais:'+58', telefono:'', metodo_pago:'', pagador:'', referencia:'' });
+  const [form,       setForm]     = useState({ nombre:'', codPais:'+58', telefono:'', metodo_pago:'', pagador:'' });
   const [copiadoTodo, setCopiadoTodo] = useState(false);
   const [imagen,     setImagen]   = useState(null);
   const [imgB64,     setImgB64]   = useState('');
@@ -1514,10 +1510,6 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
     const texto = [`${form.metodo_pago}`, ...info.campos.map(c => `${c.label}: ${c.valor}`), `Monto: ${convTotal?.texto || fmt(totalReal)}`].join('\n');
     try { await navigator.clipboard.writeText(texto); setCopiadoTodo(true); setTimeout(() => setCopiadoTodo(false), 2000); } catch {}
   };
-  const pegarReferencia = async () => {
-    try { const t = await navigator.clipboard.readText(); upd('referencia', String(t || '').replace(/\D/g, '').slice(-6)); }
-    catch { setError('Tu navegador no deja pegar automáticamente: escribe los dígitos a mano'); }
-  };
 
   const handleEnviar = async () => {
     if (!form.nombre.trim()) { setError('Ingresa tu nombre completo'); return; }
@@ -1536,7 +1528,7 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
         ...(apartar
           ? { apartar: true }
           : { metodo_pago: form.metodo_pago, comprobante_base64: imgB64, comprobante_nombre: imgNombre, pagador: form.pagador.trim() || undefined,
-              referencia: form.referencia || undefined, monto_texto: convTotal?.texto || fmt(totalReal) }),
+              monto_texto: convTotal?.texto || fmt(totalReal) }),
       });
       const ids = (r.data.reservas || [r.data.reserva]).map(rv => rv?.id).filter(Boolean);
       setApartado(r.data.apartado ? r.data : null);
@@ -1729,15 +1721,6 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
                         <div style={{ fontSize:'.7rem', color:`${DARK}77`, marginTop:5 }}>Así ubicamos tu pago más rápido, sobre todo si lo envió otra persona.</div>
                       </div>
                     )}
-
-                    {/* Referencia (opcional) */}
-                    <label className="pub-label" style={{ marginTop:14 }}>Referencia del pago <span style={{ fontSize:'.6rem', color:'#aaa', fontWeight:500, textTransform:'none' }}>(últimos 6 dígitos · opcional)</span></label>
-                    <div className="compra-ref">
-                      <span>#</span>
-                      <input value={form.referencia} onChange={e => upd('referencia', e.target.value.replace(/\D/g,'').slice(0,6))}
-                        placeholder="Últimos 6 dígitos" inputMode="numeric" aria-label="Últimos 6 dígitos de la referencia" />
-                      <button type="button" onClick={pegarReferencia}>PEGAR</button>
-                    </div>
 
                     {/* Comprobante */}
                     <label className="pub-label" style={{ marginTop:14 }}>Comprobante de pago <span style={{ color:'#e63946' }}>* (obligatorio)</span></label>
