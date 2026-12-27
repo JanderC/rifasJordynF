@@ -25,7 +25,8 @@ const COP = n =>
 const dinero = (n, moneda) => (moneda === 'USD'
   ? `$${new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 }).format(Number(n) || 0)} USD`
   : COP(n));
-// Lo mismo en la otra moneda, con la tasa de Zelle: pesos → dólares o dólares → pesos
+// Lo mismo en la otra moneda: pesos → dólares con la tasa de Zelle; dólares → pesos con el dólar oficial de Colombia
+const tasaPara = (moneda, tasas) => (moneda === 'USD' && tasas?.COP_POR_USD_BS?.valor) || tasas?.COP_POR_USD?.valor || 0;
 const equivalente = (n, moneda, copUsd) => (!(copUsd > 0) ? null
   : moneda === 'USD' ? `${COP(Math.round(n * copUsd))} COP` : `$${(n / copUsd).toFixed(2)} USD`);
 
@@ -84,8 +85,7 @@ function buildTicketMsg(r, nota, tasas = {}, urlsTicket = []) {
   const numStr = numeros.map(n => `*${n}*`).join(' · ');
   const total  = (r._total_real || r.precio) * numeros.length;
 
-  const copUsd   = tasas?.COP_POR_USD?.valor || 0;
-  const totalUSD = equivalente(total, r.moneda, copUsd);
+  const totalUSD = equivalente(total, r.moneda, tasaPara(r.moneda, tasas));
 
   // Si hay URLs de Cloudinary, las agrega al mensaje
   const lineasTicket = urlsTicket.length > 0
@@ -368,7 +368,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
   const pendiente = reserva.estado === 'pendiente';
   const todosNumeros = [reserva, ...hermanas].map(r => r.numero);
   const totalPrecio  = reserva.precio * todosNumeros.length;
-  const copUsd   = tasas?.COP_POR_USD?.valor || 0;
+  const copUsd   = tasaPara(reserva.moneda, tasas);
   const totalUSD = equivalente(totalPrecio, reserva.moneda, copUsd);
 
   useEffect(() => {
@@ -1250,7 +1250,7 @@ export default function GestionReservas() {
                         <input className="jd-input" value={montoEdit} inputMode="numeric" aria-label={`Monto del abono de ${a.nombre_cliente}`}
                           onChange={e => setMontosAbono(m => ({ ...m, [a.id]: e.target.value.replace(/\D/g, '').slice(0, 9) }))}
                           style={{ width:120, fontWeight:800, textAlign:'right', padding:'6px 10px' }} />
-                        {a.moneda === 'USD' && Number(montoEdit) > 0 && <div style={{ fontSize:'.65rem', color:'var(--jordyn-muted)', marginTop:2 }}>≈ {equivalente(Number(montoEdit), 'USD', tasas?.COP_POR_USD?.valor) || '—'} hoy</div>}
+                        {a.moneda === 'USD' && Number(montoEdit) > 0 && <div style={{ fontSize:'.65rem', color:'var(--jordyn-muted)', marginTop:2 }}>≈ {equivalente(Number(montoEdit), 'USD', tasaPara('USD', tasas)) || '—'} hoy</div>}
                       </div>
                     ) : (
                       <div style={{ fontWeight:800, fontSize:'.95rem', color }}>{dinero(a.monto, a.moneda)}</div>

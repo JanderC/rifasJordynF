@@ -29,7 +29,8 @@ function buildMensajeWA(reserva, nota, tasas = {}) {
   const id = reserva.id?.slice(0,8).toUpperCase() || '-------';
   const num = reserva.numero;
   const total = reserva.precio;
-  const copUsd = tasas?.COP_POR_USD?.valor || 0;
+  // Dólares → pesos con el dólar oficial de Colombia; pesos → dólares con la de Zelle
+  const copUsd = (reserva.moneda === 'USD' && tasas?.COP_POR_USD_BS?.valor) || tasas?.COP_POR_USD?.valor || 0;
   const totalUSD = !(copUsd > 0) ? null : reserva.moneda === 'USD' ? `${COP(Math.round(total * copUsd))} COP` : `$${(total / copUsd).toFixed(2)} USD`;
 
   return (

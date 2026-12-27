@@ -199,7 +199,7 @@ function useTasasHoy() {
         .then(data => {
           const t = {
             copUsd: data?.COP_POR_USD?.valor || 4200,                                  // solo Zelle
-            copUsdBs: data?.COP_POR_USD_BS?.valor || data?.COP_POR_USD?.valor || 4200,   // solo para pasar pesos a Bs
+            copUsdBs: data?.COP_POR_USD_BS?.valor || data?.COP_POR_USD?.valor || 4200,   // pesos a Bs, y dólares a pesos (dólar oficial de Colombia)
             bsdUsd: data?.BSD_POR_USD?.valor || 0,
           };
         _tasasHoyCache = t;
@@ -221,15 +221,16 @@ const METODO_MONEDA = {
 };
 
 // DESPUÉS
-// Monto en la moneda de la cuenta (null = se paga tal cual, en pesos). copUsd = 0: la tasa aún no carga
+// Monto en la moneda de la cuenta (null = se paga tal cual, en pesos). Tasa en 0: aún no carga.
+// copUsd: solo Zelle. copUsdBs: el dólar oficial de Colombia (pesos a Bs y dólares a pesos)
 function calcularPrecioMetodo(precio, metodo, tasaBsUSD, copUsd = 0, copUsdBs = copUsd, monedaRifa = 'COP') {
   precio = Number(precio) || 0;   // la API manda el precio como texto
   const enDolares = monedaRifa === 'USD';
   const moneda = METODO_MONEDA[metodo] || 'COP';
   if (moneda === 'COP' && !enDolares) return null;
-  if (!copUsd && (moneda === 'COP' || (moneda === 'USD' && !enDolares))) return { valor: 0, texto: 'Cargando…', moneda, icono: '⏳', cargando: true };
+  if ((moneda === 'COP' && !copUsdBs) || (moneda === 'USD' && !enDolares && !copUsd)) return { valor: 0, texto: 'Cargando…', moneda, icono: '⏳', cargando: true };
   if (moneda === 'COP') {
-    const cop = Math.round(precio * copUsd);   // dólares → pesos con la misma tasa que pesos → dólares
+    const cop = Math.round(precio * copUsdBs);
     return { valor: cop, texto: `${fmt(cop)} COP`, moneda: 'COP', icono: '🇨🇴' };
   }
   const usd = enDolares ? precio : precio / copUsd;
@@ -253,7 +254,7 @@ function EquivBs({ rifa, monto, color }) {
   const bs = usd * tasas.bsdUsd;
   return <div style={{ fontSize:'.76rem', fontWeight:700, color: color || `${DARK}88`, marginTop:3, lineHeight:1.4 }}>
     {bs > 0 && <div>≈ Bs. {new Intl.NumberFormat('es-VE', { minimumFractionDigits:2, maximumFractionDigits:2 }).format(bs)}</div>}
-    <div>≈ {fmt(Math.round(usd * tasas.copUsd))} COP</div>
+    <div>≈ {fmt(Math.round(usd * tasas.copUsdBs))} COP</div>
   </div>;
 }
 
