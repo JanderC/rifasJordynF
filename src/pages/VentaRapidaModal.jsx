@@ -19,13 +19,18 @@ import { fmtFecha } from '../utils/dates';
 const COP = n =>
   new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0}).format(n||0);
 
+// Un monto en la moneda de su rifa (pesos o dólares)
+const dinero = (n, moneda) => (moneda === 'USD'
+  ? `$${new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 }).format(Number(n) || 0)} USD`
+  : COP(n));
+
 /* ── Mensaje de WhatsApp pre-armado ── */
 function buildMensajeWA(reserva, nota, tasas = {}) {
   const id = reserva.id?.slice(0,8).toUpperCase() || '-------';
   const num = reserva.numero;
   const total = reserva.precio;
   const copUsd = tasas?.COP_POR_USD?.valor || 0;
-  const totalUSD = copUsd > 0 ? `$${(total / copUsd).toFixed(2)} USD` : null;
+  const totalUSD = !(copUsd > 0) ? null : reserva.moneda === 'USD' ? `${COP(Math.round(total * copUsd))} COP` : `$${(total / copUsd).toFixed(2)} USD`;
 
   return (
     `*RIFAS JORDYN* — ✅ PAGO CONFIRMADO\n\n` +
@@ -34,7 +39,7 @@ function buildMensajeWA(reserva, nota, tasas = {}) {
     `🏆 Premio: ${reserva.premio || ''}\n` +
     `🎪 Rifa: ${reserva.rifa_nombre}\n` +
     `📅 Sorteo: ${fmtFecha(reserva.fecha_sorteo)}\n` +
-    `💰 Total: ${COP(total)}${totalUSD ? ` · ${totalUSD}` : ''}\n` +
+    `💰 Total: ${dinero(total, reserva.moneda)}${totalUSD ? ` · ${totalUSD}` : ''}\n` +
     `🔖 ID Reserva: #${id}\n\n` +
     (nota ? `📝 Nota: ${nota}\n\n` : '') +
     `🎊 _¡Estás participando! Guarda este mensaje como tu comprobante._\n` +
@@ -198,6 +203,7 @@ export default function VentaRapidaModal({ open, onClose, onCreada, tasas = {} }
         rifa_nombre: reserva.rifa_nombre || rifa?.nombre,
         premio: reserva.premio || rifa?.premio,
         fecha_sorteo: reserva.fecha_sorteo || rifa?.fecha_sorteo,
+        moneda: rifa?.moneda,
       }, notaAdmin, tasas);
       abrirWA(telefono, msg);
 
@@ -250,7 +256,7 @@ export default function VentaRapidaModal({ open, onClose, onCreada, tasas = {} }
                 <option value="">— Selecciona una rifa —</option>
                 {rifas.map(r => (
                   <option key={r.id} value={r.id}>
-                    {r.nombre} — {r.premio} ({COP(r.precio)})
+                    {r.nombre} — {r.premio} ({dinero(r.precio, r.moneda)})
                     {r.tipo === 'simultanea' ? ' · Simultánea A/B' : ''}
                   </option>
                 ))}
@@ -258,7 +264,7 @@ export default function VentaRapidaModal({ open, onClose, onCreada, tasas = {} }
             )}
             {rifa && (
               <div style={S.rifaInfo}>
-                💰 <b>{COP(rifa.precio)}</b> por número ·
+                💰 <b>{dinero(rifa.precio, rifa.moneda)}</b> por número ·
                 🏆 {rifa.premio} ·
                 📅 {fmtFecha(rifa.fecha_sorteo)}
               </div>
@@ -310,7 +316,7 @@ export default function VentaRapidaModal({ open, onClose, onCreada, tasas = {} }
                             Número {disponibilidad.numero} DISPONIBLE
                           </div>
                           <div style={{ fontSize: 12, color: '#666', marginTop: 2 }}>
-                            Precio: <b>{COP(disponibilidad.rifa.precio)}</b>
+                            Precio: <b>{dinero(disponibilidad.rifa.precio, rifa?.moneda)}</b>
                           </div>
                         </div>
                       </div>
@@ -424,6 +430,7 @@ export default function VentaRapidaModal({ open, onClose, onCreada, tasas = {} }
                       premio: disponibilidad.rifa.premio,
                       rifa_nombre: disponibilidad.rifa.nombre,
                       fecha_sorteo: disponibilidad.rifa.fecha_sorteo,
+                      moneda: rifa?.moneda,
                     }, notaAdmin, tasas)}
                   </pre>
                 </details>

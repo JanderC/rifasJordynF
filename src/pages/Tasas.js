@@ -28,8 +28,8 @@ const fmtFecha = f =>
 /* ─── Config visual de cada tasa ─── */
 const TASAS_CONFIG = {
   COP_POR_USD: {
-    label:       'Tasa COP / USD — solo Zelle',
-    descripcion: 'Pesos colombianos por 1 dólar. Solo se usa para cobrar por Zelle. No afecta lo que se cobra en bolívares.',
+    label:       'Tasa COP / USD — Zelle y rifas en dólares',
+    descripcion: 'Pesos colombianos por 1 dólar. Con ella se cobra por Zelle una rifa en pesos, y por Nequi o Bancolombia una rifa en dólares. No afecta lo que se cobra en bolívares.',
     icono:       '🇨🇴',
     monedaBase:  'COP',
     monedaRef:   'USD',
@@ -391,7 +391,7 @@ export default function Tasas() {
         <p style={{ fontSize:'.82rem', color:'var(--jordyn-muted)', margin:0, lineHeight:1.6 }}>
           <i className="bi bi-info-circle me-1"></i>
           Configura aquí las tasas del sistema.
-          <strong> COP/USD</strong> es solo para Zelle.
+          <strong> COP/USD</strong> es para Zelle y para cobrar en pesos (Nequi, Bancolombia) las rifas en dólares.
           Los bolívares (Pago Móvil) se calculan con su regla de tres aparte: precio en pesos ÷ <strong>COP/USD para bolívares</strong> × <strong>BsD/USD</strong>.
           Cambiar la de Zelle no mueve lo que se cobra en bolívares.
           Puedes escribirlas a mano o tomarlas del <strong>BCV</strong>, del paralelo o del dólar oficial de Colombia:

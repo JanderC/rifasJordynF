@@ -221,10 +221,17 @@ const METODO_MONEDA = {
 };
 
 // DESPUÉS
-function calcularPrecioMetodo(precio, metodo, tasaBsUSD, copUsd = 4200, copUsdBs = copUsd, monedaRifa = 'COP') {
-  const moneda = METODO_MONEDA[metodo];
-  if (!moneda || moneda === 'COP') return null;
+// Monto en la moneda de la cuenta (null = se paga tal cual, en pesos). copUsd = 0: la tasa aún no carga
+function calcularPrecioMetodo(precio, metodo, tasaBsUSD, copUsd = 0, copUsdBs = copUsd, monedaRifa = 'COP') {
+  precio = Number(precio) || 0;   // la API manda el precio como texto
   const enDolares = monedaRifa === 'USD';
+  const moneda = METODO_MONEDA[metodo] || 'COP';
+  if (moneda === 'COP' && !enDolares) return null;
+  if (!copUsd && (moneda === 'COP' || (moneda === 'USD' && !enDolares))) return { valor: 0, texto: 'Cargando…', moneda, icono: '⏳', cargando: true };
+  if (moneda === 'COP') {
+    const cop = Math.round(precio * copUsd);   // dólares → pesos con la misma tasa que pesos → dólares
+    return { valor: cop, texto: `${fmt(cop)} COP`, moneda: 'COP', icono: '🇨🇴' };
+  }
   const usd = enDolares ? precio : precio / copUsd;
   if (moneda === 'USD') return { valor: usd, texto: `$${usd.toFixed(2)} USD`, moneda: 'USD', icono: '💵' };
   if (moneda === 'VES') {
@@ -238,15 +245,16 @@ function calcularPrecioMetodo(precio, metodo, tasaBsUSD, copUsd = 4200, copUsdBs
   return null;
 }
 
-// Las rifas en dólares se pagan solo en bolívares o dólares
-const admiteMetodo = (metodo, monedaRifa) => monedaRifa !== 'USD' || METODO_MONEDA[metodo] !== 'COP';
-
-// Lo que vale hoy en bolívares un precio en dólares
+// Lo que vale hoy en bolívares y en pesos un precio en dólares
 function EquivBs({ rifa, monto, color }) {
   const tasas = useTasasHoy();
-  if (rifa?.moneda !== 'USD' || !tasas?.bsdUsd) return null;
-  const bs = (monto ?? rifa.precio) * tasas.bsdUsd;
-  return <div style={{ fontSize:'.76rem', fontWeight:700, color: color || `${DARK}88`, marginTop:3 }}>≈ Bs. {new Intl.NumberFormat('es-VE', { minimumFractionDigits:2, maximumFractionDigits:2 }).format(bs)} hoy</div>;
+  if (rifa?.moneda !== 'USD' || !tasas) return null;
+  const usd = Number(monto ?? rifa.precio) || 0;
+  const bs = usd * tasas.bsdUsd;
+  return <div style={{ fontSize:'.76rem', fontWeight:700, color: color || `${DARK}88`, marginTop:3, lineHeight:1.4 }}>
+    {bs > 0 && <div>≈ Bs. {new Intl.NumberFormat('es-VE', { minimumFractionDigits:2, maximumFractionDigits:2 }).format(bs)}</div>}
+    <div>≈ {fmt(Math.round(usd * tasas.copUsd))} COP</div>
+  </div>;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -1459,7 +1467,7 @@ function ModalReserva({ rifa, numeros: numerosRaw, onClose, onSuccess }) {
 
   /* ── Tasas desde /api/tasas/hoy ── */
 const tasasHoy = useTasasHoy();
-const copUsd   = tasasHoy?.copUsd ?? 4200;
+const copUsd   = tasasHoy?.copUsd ?? 0;
 const tasaBs   = tasasHoy?.bsdUsd ?? 0;
 const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
 
@@ -1559,7 +1567,6 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
 
   /* ── Calcular precio en moneda del método ── */
   const convTotal    = calcularPrecioMetodo(totalReal,   form.metodo_pago, tasaBs, copUsd, copUsdBs, rifa.moneda);
-  const convUnitario = calcularPrecioMetodo(rifa.precio, form.metodo_pago, tasaBs, copUsd, copUsdBs, rifa.moneda);
 
   const varios = numeros.length > 1;
   const avisoError = error && (
@@ -1669,7 +1676,7 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
               <div style={{ fontSize:'.8rem', color:`${DARK}88`, marginTop:-6, marginBottom:12 }}>Elige con qué vas a pagar: te mostramos el monto exacto y los datos.</div>
 
               <div className="compra-metodos" role="radiogroup" aria-label="Método de pago">
-                {Object.keys(METODOS_PAGO).filter(m => !METODOS_PAGO[m].presencial && admiteMetodo(m, rifa.moneda)).map(m => {
+                {Object.keys(METODOS_PAGO).filter(m => !METODOS_PAGO[m].presencial).map(m => {
                   const info = METODOS_PAGO[m];
                   const sel = form.metodo_pago === m;
                   return (
@@ -2003,7 +2010,7 @@ function ModalMisApartados({ onClose, onPagado }) {
     finally { setCargando(false); }
   };
 
-  const conv = sel && metodo && montoPago > 0 ? calcularPrecioMetodo(montoPago, metodo, tasasHoy?.bsdUsd ?? 0, tasasHoy?.copUsd ?? 4200, tasasHoy?.copUsdBs, sel.moneda) : null;
+  const conv = sel && metodo && montoPago > 0 ? calcularPrecioMetodo(montoPago, metodo, tasasHoy?.bsdUsd ?? 0, tasasHoy?.copUsd ?? 0, tasasHoy?.copUsdBs, sel.moneda) : null;
   const MORADO = '#7c3aed';
 
   return (
@@ -2111,7 +2118,7 @@ function ModalMisApartados({ onClose, onPagado }) {
               <label className="pub-label">¿Cómo vas a pagar?</label>
               <select className="pub-input" value={metodo} onChange={e => setMetodo(e.target.value)} style={{ cursor:'pointer' }}>
                 <option value="">Selecciona un método...</option>
-                {Object.keys(METODOS_PAGO).filter(m => admiteMetodo(m, sel?.moneda)).map(m => <option key={m}>{m}</option>)}
+                {Object.keys(METODOS_PAGO).map(m => <option key={m}>{m}</option>)}
               </select>
               {metodo && montoPago > 0 && (
                 <div style={{ marginTop:12, borderRadius:14, padding:'14px 18px', background:'rgba(124,58,237,.06)', border:'2px solid rgba(124,58,237,.22)' }}>

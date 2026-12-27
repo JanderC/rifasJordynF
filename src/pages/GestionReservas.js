@@ -21,6 +21,14 @@ const API_BASE = process.env.REACT_APP_API_URL || 'https://rifasjordynb-producti
 const COP = n =>
   new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',minimumFractionDigits:0}).format(n||0);
 
+// Un monto en la moneda de su rifa (pesos o dólares)
+const dinero = (n, moneda) => (moneda === 'USD'
+  ? `$${new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 }).format(Number(n) || 0)} USD`
+  : COP(n));
+// Lo mismo en la otra moneda, con la tasa de Zelle: pesos → dólares o dólares → pesos
+const equivalente = (n, moneda, copUsd) => (!(copUsd > 0) ? null
+  : moneda === 'USD' ? `${COP(Math.round(n * copUsd))} COP` : `$${(n / copUsd).toFixed(2)} USD`);
+
 const EST = {
   pendiente: { bg:'rgba(240,165,0,.10)',  color:'#b37700', border:'rgba(240,165,0,.30)',  label:'⏳ Pendiente', dot:'#f0a500' },
   aprobado:  { bg:'rgba(6,214,160,.10)',  color:'#059669', border:'rgba(6,214,160,.30)',  label:'✅ Aprobado',  dot:'#06d6a0' },
@@ -77,7 +85,7 @@ function buildTicketMsg(r, nota, tasas = {}, urlsTicket = []) {
   const total  = (r._total_real || r.precio) * numeros.length;
 
   const copUsd   = tasas?.COP_POR_USD?.valor || 0;
-  const totalUSD = copUsd > 0 ? `$${(total / copUsd).toFixed(2)} USD` : null;
+  const totalUSD = equivalente(total, r.moneda, copUsd);
 
   // Si hay URLs de Cloudinary, las agrega al mensaje
   const lineasTicket = urlsTicket.length > 0
@@ -92,7 +100,7 @@ function buildTicketMsg(r, nota, tasas = {}, urlsTicket = []) {
     `🏆 Premio: ${r.premio || ''}\n` +
     `🎪 Rifa: ${r.rifa_nombre}\n` +
     `📅 Sorteo: ${fmtFecha(r.fecha_sorteo)}\n` +
-    `💰 Total: ${COP(total)}${totalUSD ? ` · ${totalUSD}` : ''}\n` +
+    `💰 Total: ${dinero(total, r.moneda)}${totalUSD ? ` · ${totalUSD}` : ''}\n` +
     `🔖 ID Reserva: #${id}\n` +
     lineasTicket +
     `\n` +
@@ -361,7 +369,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
   const todosNumeros = [reserva, ...hermanas].map(r => r.numero);
   const totalPrecio  = reserva.precio * todosNumeros.length;
   const copUsd   = tasas?.COP_POR_USD?.valor || 0;
-  const totalUSD = copUsd > 0 ? `$${(totalPrecio / copUsd).toFixed(2)} USD` : null;
+  const totalUSD = equivalente(totalPrecio, reserva.moneda, copUsd);
 
   useEffect(() => {
     let cancelado = false;
@@ -633,9 +641,9 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
               { l:'Cliente',     v:reserva.nombre_cliente, bold:true },
               { l:'Teléfono',    v:reserva.telefono||'—' },
               { l:'Rifa',        v:reserva.rifa_nombre },
-              { l:'Valor c/u',   v:COP(reserva.precio), color:'#059669' },
+              { l:'Valor c/u',   v:dinero(reserva.precio, reserva.moneda), color:'#059669' },
               { l:'Método pago', v:reserva.metodo_pago||'—' },
-              { l:'Total',       v:COP(totalPrecio), color:'var(--jordyn-primary)', bold:true },
+              { l:'Total',       v:dinero(totalPrecio, reserva.moneda), color:'var(--jordyn-primary)', bold:true },
               { l:'Premio',      v:reserva.premio||'—' },
               { l:'Sorteo',      v:fmtFecha(reserva.fecha_sorteo) },
             ].map(({ l,v,bold,color }) => (
@@ -649,7 +657,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
           {/* USD */}
           {totalUSD && (
             <div style={{ background:'rgba(10,191,188,.06)', border:'1px solid rgba(10,191,188,.2)', borderRadius:10, padding:'8px 14px', marginBottom:'1rem', display:'flex', justifyContent:'space-between', alignItems:'center' }}>
-              <div style={{ fontSize:'.72rem', color:'var(--jordyn-muted)', fontWeight:600 }}>Equivalente en USD <span style={{ fontSize:'.6rem' }}>(tasa: {copUsd.toLocaleString()} COP)</span></div>
+              <div style={{ fontSize:'.72rem', color:'var(--jordyn-muted)', fontWeight:600 }}>Equivalente en {reserva.moneda === 'USD' ? 'pesos' : 'USD'} <span style={{ fontSize:'.6rem' }}>(tasa: {copUsd.toLocaleString()} COP)</span></div>
               <div style={{ fontWeight:800, color:'var(--jordyn-primary)', fontSize:'.95rem' }}>{totalUSD}</div>
             </div>
           )}
@@ -817,7 +825,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
                       { l:'Cliente', v:reserva.nombre_cliente },
                       { l:'Teléfono', v:reserva.telefono||'(sin teléfono)', color:reserva.telefono?'#25d366':'#888' },
                       { l:'Números', v:todosNumeros.join(' · '), mono:true },
-                      { l:'Total', v:COP(totalPrecio), color:'#059669' },
+                      { l:'Total', v:dinero(totalPrecio, reserva.moneda), color:'#059669' },
                     ].map(({ l,v,color,mono }) => (
                       <div key={l}>
                         <div style={{ fontSize:10, color:'#888', fontWeight:700, textTransform:'uppercase' }}>{l}</div>
@@ -928,10 +936,12 @@ export default function GestionReservas() {
   }, []);
 
   /* ── Abonos ── */
-  const pedirMonto = (texto, sugerido = '') => {
-    const v = window.prompt(texto, sugerido);
+  // Se escribe en la moneda de la rifa, aunque el pago haya llegado en otra
+  const enQue = (moneda) => (moneda === 'USD' ? 'en dólares, aunque haya pagado en pesos o bolívares' : 'en pesos');
+  const pedirMonto = (texto, moneda) => {
+    const v = window.prompt(texto, '');
     if (v === null) return null;
-    const n = Math.round(Number(String(v).replace(/[^\d]/g, '')));
+    const n = Math.round(moneda === 'USD' ? parseFloat(String(v).replace(',', '.').replace(/[^\d.]/g, '')) : Number(String(v).replace(/[^\d]/g, '')));
     if (!(n > 0)) { toast.error('Escribe un monto válido'); return null; }
     return n;
   };
@@ -942,13 +952,13 @@ export default function GestionReservas() {
     if (accion === 'rechazar') {
       nota = window.prompt(`¿Por qué rechazas el abono de ${a.nombre_cliente}? (se le dice al cliente; puedes dejarlo vacío)`, '');
       if (nota === null) return;
-    } else if (!window.confirm(`¿Confirmas que llegó el abono de ${COP(monto)} de ${a.nombre_cliente}?${a.total != null && monto >= (a.saldo ?? Infinity) ? '\n\nCon este abono completa el pago: los números pasan a Pendientes para aprobarlos y enviar el ticket.' : ''}`)) return;
+    } else if (!window.confirm(`¿Confirmas que llegó el abono de ${dinero(monto, a.moneda)} de ${a.nombre_cliente}?${a.total != null && monto >= (a.saldo ?? Infinity) ? '\n\nCon este abono completa el pago: los números pasan a Pendientes para aprobarlos y enviar el ticket.' : ''}`)) return;
     setSaving(true);
     try {
       const r = await API.put(`/publico/admin/abonos/${a.id}`, { accion, monto, nota });
       if (accion === 'rechazar') toast.success('Abono rechazado');
       else if (r.data.completo) { toast.success('✅ Pago completo: apruébalo en Pendientes para enviar el ticket'); setFiltro('pendiente'); }
-      else toast.success(`✅ Abono confirmado. Le faltan ${COP(r.data.saldo)}`);
+      else toast.success(`✅ Abono confirmado. Le faltan ${dinero(r.data.saldo, a.moneda)}`);
       load(); loadTodas();
     } catch (e) { toast.error(e.response?.data?.error || 'No se pudo procesar el abono'); }
     finally { setSaving(false); }
@@ -965,26 +975,26 @@ export default function GestionReservas() {
     finally { setSaving(false); }
   };
   // El dueño recibió un abono en efectivo / en persona
-  const registrarAbono = async (ids, nombre, falta) => {
-    const monto = pedirMonto(`¿Cuánto abonó ${nombre}? (en pesos)${falta > 0 ? `\nLe faltan ${COP(falta)}.` : ''}`);
+  const registrarAbono = async (ids, nombre, falta, moneda) => {
+    const monto = pedirMonto(`¿Cuánto abonó ${nombre}? (${enQue(moneda)})${falta > 0 ? `\nLe faltan ${dinero(falta, moneda)}.` : ''}`, moneda);
     if (!monto) return;
     setSaving(true);
     try {
       const r = await API.post('/publico/admin/abonos', { ids, monto });
       if (r.data.completo) { toast.success('✅ Con ese abono completó el pago: apruébalo en Pendientes'); setFiltro('pendiente'); }
-      else toast.success(`Abono de ${COP(monto)} registrado. Le faltan ${COP(r.data.saldo)}`);
+      else toast.success(`Abono de ${dinero(monto, moneda)} registrado. Le faltan ${dinero(r.data.saldo, moneda)}`);
       load(); loadTodas();
     } catch (e) { toast.error(e.response?.data?.error || 'No se pudo registrar el abono'); }
     finally { setSaving(false); }
   };
   // Un comprobante entró como pago completo pero era solo una parte
-  const pasarAAbono = async (ids, nombre) => {
-    const monto = pedirMonto(`El comprobante de ${nombre} no cubre el total.\n¿Cuánto pagó en realidad? (en pesos)\n\nLos números vuelven a "Apartados sin pagar" y este pago queda como abono confirmado.`);
+  const pasarAAbono = async (ids, nombre, moneda) => {
+    const monto = pedirMonto(`El comprobante de ${nombre} no cubre el total.\n¿Cuánto pagó en realidad? (${enQue(moneda)})\n\nLos números vuelven a "Apartados sin pagar" y este pago queda como abono confirmado.`, moneda);
     if (!monto) return;
     setSaving(true);
     try {
       const r = await API.put('/publico/admin/reservas-a-abono', { ids, monto });
-      toast.success(`Registrado como abono de ${COP(monto)}. Le faltan ${COP(r.data.saldo)}`);
+      toast.success(`Registrado como abono de ${dinero(monto, moneda)}. Le faltan ${dinero(r.data.saldo, moneda)}`);
       load(); loadTodas();
     } catch (e) { toast.error(e.response?.data?.error || 'No se pudo registrar como abono'); }
     finally { setSaving(false); }
@@ -1227,21 +1237,23 @@ export default function GestionReservas() {
                     </div>
                     <div style={{ fontSize:'.72rem', marginTop:3, fontWeight:600, color: a.apartado_vigente ? '#0e7490' : 'var(--jordyn-muted)' }}>
                       {a.apartado_vigente
-                        ? <>Total {COP(a.total)} · ya abonado {COP(a.abonado)} · le falta {COP(a.saldo)}{pend && Number(montoEdit) >= a.saldo ? ' → con este abono completa el pago' : ''}</>
+                        ? <>Total {dinero(a.total, a.moneda)} · ya abonado {dinero(a.abonado, a.moneda)} · le falta {dinero(a.saldo, a.moneda)}{pend && Number(montoEdit) >= a.saldo ? ' → con este abono completa el pago' : ''}</>
                         : a.aplicado ? 'Ya quedó dentro del pago completo' : pend ? '⚠ Esos números ya no están apartados' : 'Los números ya no están apartados'}
                     </div>
+                    {pend && a.moneda === 'USD' && a.comprobante_datos?.monto_esperado && <div style={{ fontSize:'.72rem', color:'var(--jordyn-text)', fontWeight:700, marginTop:2 }}>El comprobante debe decir: {a.comprobante_datos.monto_esperado}</div>}
                     {a.nota_admin && !pend && <div style={{ fontSize:'.68rem', color:'var(--jordyn-muted)', marginTop:2 }}>{a.nota_admin}</div>}
                   </div>
                   <div style={{ textAlign:'right', flexShrink:0 }}>
                     {pend ? (
                       <div>
-                        <label style={{ display:'block', fontSize:'.56rem', fontWeight:700, color:'var(--jordyn-muted)', textTransform:'uppercase', letterSpacing:'.5px' }}>Monto que llegó</label>
+                        <label style={{ display:'block', fontSize:'.56rem', fontWeight:700, color:'var(--jordyn-muted)', textTransform:'uppercase', letterSpacing:'.5px' }}>Monto que llegó{a.moneda === 'USD' ? ' (en dólares)' : ''}</label>
                         <input className="jd-input" value={montoEdit} inputMode="numeric" aria-label={`Monto del abono de ${a.nombre_cliente}`}
                           onChange={e => setMontosAbono(m => ({ ...m, [a.id]: e.target.value.replace(/\D/g, '').slice(0, 9) }))}
                           style={{ width:120, fontWeight:800, textAlign:'right', padding:'6px 10px' }} />
+                        {a.moneda === 'USD' && Number(montoEdit) > 0 && <div style={{ fontSize:'.65rem', color:'var(--jordyn-muted)', marginTop:2 }}>≈ {equivalente(Number(montoEdit), 'USD', tasas?.COP_POR_USD?.valor) || '—'} hoy</div>}
                       </div>
                     ) : (
-                      <div style={{ fontWeight:800, fontSize:'.95rem', color }}>{COP(a.monto)}</div>
+                      <div style={{ fontWeight:800, fontSize:'.95rem', color }}>{dinero(a.monto, a.moneda)}</div>
                     )}
                     <div style={{ fontSize:'.65rem', color:'var(--jordyn-muted)', marginTop:2 }}>{fmtTimestamp(a.created_at)}</div>
                   </div>
@@ -1316,7 +1328,7 @@ export default function GestionReservas() {
                       {r.pago_diferido ? 'Puede pagar hasta' : 'El bot espera su comprobante hasta'}: {fmtLimitePago(r.apartado_hasta) || '—'}
                       {Number(r.abonado) > 0 && (
                         <span style={{ marginLeft:10, color:'#059669' }}>
-                          <i className="bi bi-piggy-bank-fill me-1"></i>Abonado {COP(r.abonado)} · falta {COP(Math.max(r.precio * numeros.length - Number(r.abonado), 0))}
+                          <i className="bi bi-piggy-bank-fill me-1"></i>Abonado {dinero(r.abonado, r.moneda)} · falta {dinero(Math.max(r.precio * numeros.length - Number(r.abonado), 0), r.moneda)}
                         </span>
                       )}
                       {(r.recordatorios || []).length > 0 && (
@@ -1333,8 +1345,8 @@ export default function GestionReservas() {
                   )}
                 </div>
                 <div style={{ textAlign:'right', flexShrink:0 }}>
-                  <div style={{ fontWeight:800, fontSize:'.92rem', color:'var(--jordyn-green)' }}>{COP(esGrupo?totalVal:r.precio)}</div>
-                  {esGrupo && <div style={{ fontSize:'.65rem', color:'var(--jordyn-muted)' }}>{COP(r.precio)} c/u</div>}
+                  <div style={{ fontWeight:800, fontSize:'.92rem', color:'var(--jordyn-green)' }}>{dinero(esGrupo?totalVal:r.precio, r.moneda)}</div>
+                  {esGrupo && <div style={{ fontSize:'.65rem', color:'var(--jordyn-muted)' }}>{dinero(r.precio, r.moneda)} c/u</div>}
                   <div style={{ fontSize:'.65rem', color:'var(--jordyn-muted)', marginTop:2 }}>{fmtTimestamp(r.created_at)}</div>
                 </div>
                 <span style={{ background:est.bg, color:est.color, border:`1.5px solid ${est.border}`, borderRadius:20, padding:'3px 12px', fontSize:'.7rem', fontWeight:700, flexShrink:0 }}>{est.label}</span>
@@ -1357,7 +1369,7 @@ export default function GestionReservas() {
                       style={{ background:'linear-gradient(135deg,#059669,#06d6a0)', border:'none', color:'#fff', borderRadius:8, padding:'6px 11px', cursor:'pointer', fontSize:'.72rem', fontWeight:700 }}>
                       <i className="bi bi-cash-coin me-1"></i>Ya pagó todo
                     </button>
-                    <button onClick={e => { e.stopPropagation(); registrarAbono([r.id, ...extras.map(x => x.id)], r.nombre_cliente, Math.max(r.precio * numeros.length - Number(r.abonado || 0), 0)); }} disabled={saving}
+                    <button onClick={e => { e.stopPropagation(); registrarAbono([r.id, ...extras.map(x => x.id)], r.nombre_cliente, Math.max(r.precio * numeros.length - Number(r.abonado || 0), 0), r.moneda); }} disabled={saving}
                       title="El cliente dio una parte (efectivo o en persona)"
                       style={{ background:'rgba(8,145,178,.1)', border:'1.5px solid rgba(8,145,178,.45)', color:'#0e7490', borderRadius:8, padding:'6px 11px', cursor:'pointer', fontSize:'.72rem', fontWeight:700 }}>
                       <i className="bi bi-piggy-bank-fill me-1"></i>Abonó
@@ -1370,7 +1382,7 @@ export default function GestionReservas() {
                 ) : (
                   <>
                     {r.estado === 'pendiente' && r.pago_diferido && (
-                      <button onClick={e => { e.stopPropagation(); pasarAAbono([r.id, ...extras.map(x => x.id)], r.nombre_cliente); }} disabled={saving}
+                      <button onClick={e => { e.stopPropagation(); pasarAAbono([r.id, ...extras.map(x => x.id)], r.nombre_cliente, r.moneda); }} disabled={saving}
                         title="El comprobante no cubre el total: registrarlo como abono y dejar los números apartados"
                         style={{ background:'rgba(8,145,178,.1)', border:'1.5px solid rgba(8,145,178,.45)', color:'#0e7490', borderRadius:8, padding:'6px 10px', cursor:'pointer', fontSize:'.7rem', fontWeight:700, flexShrink:0 }}>
                         <i className="bi bi-piggy-bank-fill me-1"></i>Fue un abono
