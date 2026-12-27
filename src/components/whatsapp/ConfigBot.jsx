@@ -369,7 +369,7 @@ export default function ConfigBot() {
                 {rec.con_imagen && (rec.mensaje || '').length > 900 && <div className="wcb-ayuda" style={{ color: '#c2410c' }}>El mensaje es muy largo para ir como pie de foto: saldrá sin la foto. Acórtalo a menos de 900 letras.</div>}
               </>
             )}
-            <div className="wcb-opcion" style={{ marginTop: 10 }}><div><b>Enviar con la foto de la rifa</b><span>El mensaje sale como pie de la foto principal de la rifa. Si la rifa no tiene foto, sale solo el texto.</span></div><Toggle on={!!rec.con_imagen} onClick={() => setSub('recordatorios_apartado', 'con_imagen', !rec.con_imagen)} /></div>
+            <div className="wcb-opcion" style={{ marginTop: 10 }}><div><b>Enviar con la foto o el video de la rifa</b><span>El mensaje sale como pie de la foto o el video principal de la rifa. Si la rifa no tiene foto, sale solo el texto.</span></div><Toggle on={!!rec.con_imagen} onClick={() => setSub('recordatorios_apartado', 'con_imagen', !rec.con_imagen)} /></div>
           </div>
 
           {/* Textos que acompañan la imagen al enviar */}

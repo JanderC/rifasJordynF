@@ -14,6 +14,7 @@ import Layout from '../components/Layout';
 import API from '../services/api';
 import { toast } from 'react-toastify';
 import AvisoPlan from '../components/AvisoPlan';
+import { esVideo, videoDe } from '../utils/publicidad';
 
 // Variables que se llenan solas al salir cada mensaje (con su explicación)
 const VARIABLES = [
@@ -255,11 +256,22 @@ export default function CarteraClientes() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12, marginBottom: 12 }}>
             <div>
-              <label style={{ fontSize: '.72rem', fontWeight: 700, color: 'var(--jordyn-muted)' }}>RIFA (su imagen)</label>
+              <label style={{ fontSize: '.72rem', fontWeight: 700, color: 'var(--jordyn-muted)' }}>RIFA (va con su foto o video principal)</label>
               <select value={rifaId} onChange={(e) => setRifaId(e.target.value)} style={inputStyle}>
-                <option value="">— Sin imagen (solo texto) —</option>
+                <option value="">— Sin foto ni video (solo texto) —</option>
                 {rifas.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
               </select>
+              {/* Lo que le va a llegar al cliente junto con el mensaje */}
+              {rifa && (rifa.imagen_url ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
+                  {esVideo(videoDe(rifa.imagen_url))
+                    ? <video key={rifa.imagen_url} src={videoDe(rifa.imagen_url)} poster={rifa.imagen_url} controls playsInline preload="none" style={{ width: 130, maxHeight: 190, borderRadius: 8, background: '#000', display: 'block' }} />
+                    : <img src={rifa.imagen_url} alt={rifa.nombre} style={{ width: 90, maxHeight: 120, objectFit: 'contain', borderRadius: 8, display: 'block' }} />}
+                  <span style={{ fontSize: '.72rem', color: 'var(--jordyn-muted)' }}>
+                    {esVideo(videoDe(rifa.imagen_url)) ? '🎬 Se envía este video con el mensaje' : '📷 Se envía esta foto con el mensaje'}
+                  </span>
+                </div>
+              ) : <div style={{ fontSize: '.72rem', color: 'var(--jordyn-muted)', marginTop: 6 }}>Esta rifa no tiene foto ni video: sale solo el texto.</div>)}
             </div>
             <div>
               <label style={{ fontSize: '.72rem', fontWeight: 700, color: 'var(--jordyn-muted)' }}>CLIENTES POR TANDA</label>
