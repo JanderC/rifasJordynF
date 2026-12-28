@@ -39,6 +39,7 @@ export const DEFAULT_DESIGN = {
   colorPesos:     '#2e8b3e',
   colorMotivac:   '#1a1a1a',
   colorTalon:     '#1565d8',
+  colorCliente:   '#111111',   // nombre y teléfono del cliente en la colilla
   colorCaduca:    '#1a1a1a',
   colorLoteria:   '#1a1a1a',
   colorBorde:     '#000000',

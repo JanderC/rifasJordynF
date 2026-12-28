@@ -23,6 +23,8 @@ import {
   FrameLayer,
   getPaperBgStyle,
 } from './Ticket';
+import { nombreTicket, telefonoTicket, ajustarTexto } from '../utils/datosTicket';
+import { colillaDe } from '../utils/colillas';
 
 // ── Constantes ──────────────────────────────────────────
 const PT_TO_PX = 96 / 72;
@@ -401,6 +403,8 @@ const DEFAULT_POSITIONS = {
   numBoletoIzq:    { x: 18,  y: 12 },
   nombreLabel:     { x: 10,  y: 70 },
   telLabel:        { x: 10,  y: 300 },
+  clienteNombre:   { x: 24,  y: 290, rotated: true },
+  clienteTel:      { x: 58,  y: 290, rotated: true },
   brandText:       { x: 95,  y: 100, rotated: true },
   talonText:       { x: 132, y: 220, rotated: true },
 
@@ -434,6 +438,8 @@ const FIELD_META = {
   numBoletoIzq: { label: 'N° boleto (izquierda)', sizeKey: 'sizeNumTalon', colorKey: 'colorTalon', valueKey: 'numBoleto' },
   nombreLabel:  { label: 'Etiqueta "NOMBRE:"',    sizeKey: 'sizeNombre',   colorKey: null,         valueKey: '_label_NOMBRE' },
   telLabel:     { label: 'Etiqueta "Tel:"',       sizeKey: 'sizeNombre',   colorKey: null,         valueKey: '_label_Tel' },
+  clienteNombre: { label: 'Nombre del cliente',   sizeKey: 'sizeClienteNombre', colorKey: 'colorCliente', valueKey: '_label_CLIENTE' },
+  clienteTel:   { label: 'Teléfono del cliente',  sizeKey: 'sizeClienteTel',    colorKey: 'colorCliente', valueKey: '_label_CLIENTE' },
   brandText:    { label: '"GRAN RIFA" (vertical)',sizeKey: 'sizeBrand',    colorKey: 'colorTalon', valueKey: 'brandText' },
   talonText:    { label: '"BOLETO SIN CANCELAR..."', sizeKey: 'sizeTalonText', colorKey: null,     valueKey: 'talonText' },
   sloganTop:    { label: 'Slogan superior',       sizeKey: 'sizeSlogan',   colorKey: 'colorSlogan',valueKey: 'sloganTop' },
@@ -2522,11 +2528,22 @@ function PresetsPanel({ onApply, onClose }) {
 /* ════════════════════════════════════════════════════════════
    <TicketEditable> — Componente principal
 ═════════════════════════════════════════════════════════════ */
-export default function TicketEditable({ r, numero, design, onUpdate, printMode = false }) {
+// cliente = { nombre, telefono }: se escribe en la colilla del ticket que se le envía.
+// Sin cliente (boletos para imprimir, galería) la colilla queda en blanco.
+export default function TicketEditable({ r, numero, design, onUpdate, printMode = false, cliente = null }) {
   if (!onUpdate) onUpdate = () => {};
 
   const globalSizeFactor = design?.globalSizeFactor || 1.0;
-  const baseDesign = { ...DEFAULT_DESIGN, ...(design || {}) };
+  // Nombre y teléfono del cliente: manda lo guardado en la plantilla; si no,
+  // lo medido para su imagen de fondo.
+  const colilla = colillaDe(design?.customImages);
+  const posGuardadas = design?.positions || {};
+  const baseDesign = {
+    sizeClienteNombre: colilla?.pt ?? 13,
+    sizeClienteTel:    colilla?.pt ?? 13,
+    ...DEFAULT_DESIGN, ...(design || {}),
+    positions: { ...colilla?.positions, ...posGuardadas },
+  };
 
   const D = { ...baseDesign };
   if (globalSizeFactor !== 1.0) {
@@ -2537,7 +2554,7 @@ export default function TicketEditable({ r, numero, design, onUpdate, printMode 
     });
   }
 
-  const positions    = baseDesign.positions    || {};
+  const positions    = baseDesign.positions;
   const customTexts  = baseDesign.customTexts  || [];
   const customShapes = baseDesign.customShapes || [];
   const customImages = baseDesign.customImages || [];
@@ -2626,10 +2643,10 @@ export default function TicketEditable({ r, numero, design, onUpdate, printMode 
     const def = DEFAULT_POSITIONS[campo] || {};
     const cur = positions[campo] || {};
     onUpdate('positions', {
-      ...positions,
+      ...posGuardadas,
       [campo]: { ...def, ...cur, x: newPos.x, y: newPos.y },
     });
-  }, [positions, onUpdate]);
+  }, [positions, posGuardadas, onUpdate]);
 
   // ── Custom text handlers ──
   const handleMoveCustom = useCallback((id, newPos) => {
@@ -2916,7 +2933,7 @@ export default function TicketEditable({ r, numero, design, onUpdate, printMode 
         rotation={getRotation(campo)}
         onMove={handleMoveBuiltin}
         value={value}
-        onChange={v => onUpdate(onChangeKey, v)}
+        onChange={v => { if (onChangeKey) onUpdate(onChangeKey, v); }}
         textStyle={finalStyle}
         scale={ticketScale}
         multiline={opts.multiline}
@@ -2925,6 +2942,20 @@ export default function TicketEditable({ r, numero, design, onUpdate, printMode 
         onSelect={handleSelect}
         printMode={printMode} />
     );
+  };
+
+  // Dato del cliente en la colilla: va de abajo hacia arriba y se achica para
+  // no montarse sobre el número. En el editor se ve un ejemplo para ubicarlo.
+  const datoCliente = (campo, valor, ejemplo, tamano) => {
+    const texto = printMode ? valor : ejemplo;
+    if (!texto) return null;
+    const px = pxScaled(tamano);
+    const pos = getPos(positions, campo);
+    const vertical = getRotation(campo) === -90;
+    const finNumero = hiddenFields.includes('numBoletoIzq')
+      ? 14 : getPos(positions, 'numBoletoIzq').y + pxScaled(D.sizeNumTalon) * 1.1 + 22;
+    const { texto: ajustado, estilo } = ajustarTexto(texto, px, vertical ? Math.max(60, pos.y - finNumero) : 230);
+    return F(campo, ajustado, null, { ...estilo, color: D.colorCliente });
   };
 
   // Paper background
@@ -3185,6 +3216,8 @@ export default function TicketEditable({ r, numero, design, onUpdate, printMode 
               fontSize: Math.max(8, pxScaled(D.sizeNombre) - 4),
               color: '#666', letterSpacing: .5,
             })}
+            {datoCliente('clienteNombre', nombreTicket(cliente?.nombre), 'Nombre del Cliente', D.sizeClienteNombre)}
+            {datoCliente('clienteTel', telefonoTicket(cliente?.telefono), '0414-1234567', D.sizeClienteTel)}
             {F('brandText', D.brandText, 'brandText', {
               fontSize: pxScaled(D.sizeBrand), fontWeight: 900,
               color: D.colorTalon, letterSpacing: 4, fontStyle: 'italic',

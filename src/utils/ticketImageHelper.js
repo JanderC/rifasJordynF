@@ -91,6 +91,7 @@ export function extraerDesign(plantilla) {
  * @param {string} opts.numero   — número del boleto (ej. "123")
  * @param {object} [opts.plantilla] — plantilla pre-cargada. Si no se pasa, se resuelve via rifa.ticket_template_id
  * @param {object} [opts.designOverride] — design completo para usar directo (omite resolución)
+ * @param {object} [opts.cliente] — { nombre, telefono } para llenar la colilla
  * @param {number} [opts.scale=3] — calidad de captura (1-4)
  * @returns {Promise<string|null>} dataURL PNG o null si falla
  */
@@ -99,6 +100,7 @@ export async function generarImagenTicketTemplate({
   numero,
   plantilla,
   designOverride,
+  cliente = null,
   scale = 3,
 }) {
   if (!rifa || !numero) {
@@ -145,6 +147,7 @@ export async function generarImagenTicketTemplate({
           numero,
           design,
           printMode: true,
+          cliente,
         })
       );
       setTimeout(resolve, 450);

@@ -3,12 +3,12 @@ import { generarImagenTicketTemplate, resolverPlantillaParaRifa } from './ticket
 
 // Genera la foto del ticket de cada número (con la plantilla de la rifa) y la sube.
 // Devuelve [{ numero, url }]; lanza si alguna no se pudo, para no aprobar a medias.
-export async function prepararTickets({ rifa_id: rifaId, referencia, numeros }) {
+export async function prepararTickets({ rifa_id: rifaId, referencia, numeros, cliente }) {
   const { data: rifa } = await API.get(`/rifas/${rifaId}`);
   const plantilla = await resolverPlantillaParaRifa(rifa);
   const tickets = [];
   for (const numero of numeros) {
-    const imagen = await generarImagenTicketTemplate({ rifa, numero, plantilla });
+    const imagen = await generarImagenTicketTemplate({ rifa, numero, plantilla, cliente });
     if (!imagen) throw new Error(`No se pudo generar el ticket del número ${numero}.`);
     const fd = new FormData();
     fd.append('ticket', await (await fetch(imagen)).blob(), `ticket-${referencia}-${numero}.png`);

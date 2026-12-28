@@ -367,6 +367,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
   const est       = EST[reserva.estado] || EST.pendiente;
   const pendiente = reserva.estado === 'pendiente';
   const todosNumeros = [reserva, ...hermanas].map(r => r.numero);
+  const cliente      = { nombre: reserva.nombre_cliente, telefono: reserva.telefono };   // va en la colilla del ticket
   const totalPrecio  = reserva.precio * todosNumeros.length;
   const copUsd   = tasaPara(reserva.moneda, tasas);
   const totalUSD = equivalente(totalPrecio, reserva.moneda, copUsd);
@@ -435,7 +436,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
       const ticketsPorNumero = [];   // [{ numero, url }] — cada foto con su número
 
       for (const num of todosNumeros) {
-        const imgDataUrl = await generarImagenTicketTemplate({ rifa: rifaPara, numero: num, plantilla });
+        const imgDataUrl = await generarImagenTicketTemplate({ rifa: rifaPara, numero: num, plantilla, cliente });
         if (imgDataUrl) {
           ticketsBase64.push(imgDataUrl);
           const urlPublica = await subirTicketACloudinary(imgDataUrl, `ticket-${reserva.id?.slice(0,8)}-${num}.png`);
@@ -515,7 +516,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
     const urls = [];
     for (let i = 0; i < todosNumeros.length; i++) {
       const num = todosNumeros[i];
-      const imgDataUrl = await generarImagenTicketTemplate({ rifa:rifaPara, numero:num, plantilla });
+      const imgDataUrl = await generarImagenTicketTemplate({ rifa:rifaPara, numero:num, plantilla, cliente });
       if (imgDataUrl) {
         const urlPublica = await subirTicketACloudinary(imgDataUrl, `ticket-${reserva.id?.slice(0,8)}-${num}.png`);
         if (urlPublica) urls.push(urlPublica);
@@ -549,7 +550,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
 
       for (let i = 0; i < todosNumeros.length; i++) {
         const num        = todosNumeros[i];
-        const imgDataUrl = await generarImagenTicketTemplate({ rifa:rifaPara, numero:num, plantilla });
+        const imgDataUrl = await generarImagenTicketTemplate({ rifa:rifaPara, numero:num, plantilla, cliente });
         if (imgDataUrl) {
           dataUrls.push({ num, url:imgDataUrl });
           try {
@@ -680,7 +681,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
                 return (
                   <div style={{ width:W*SCALE, height:H*SCALE, flexShrink:0, position:'relative', overflow:'visible' }}>
                     <div style={{ position:'absolute', top:0, left:0, transformOrigin:'top left', transform:`scale(${SCALE})` }}>
-                      <TicketEditable r={rifaCompleta||reserva} numero={todosNumeros[0]} design={{ ...designPreview, numBoleto:todosNumeros[0] }} printMode={true} />
+                      <TicketEditable r={rifaCompleta||reserva} numero={todosNumeros[0]} design={{ ...designPreview, numBoleto:todosNumeros[0] }} printMode={true} cliente={cliente} />
                     </div>
                   </div>
                 );
@@ -815,7 +816,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
                     <div style={{ padding:60, color:'#999' }}>⏳ Cargando plantilla…</div>
                   ) : (
                     <div style={{ transform:'scale(0.8)', transformOrigin:'top center' }}>
-                      <TicketEditable r={rifaCompleta||reserva} numero={todosNumeros[previewIndex]} design={{ ...designPreview, numBoleto:todosNumeros[previewIndex] }} printMode={true} />
+                      <TicketEditable r={rifaCompleta||reserva} numero={todosNumeros[previewIndex]} design={{ ...designPreview, numBoleto:todosNumeros[previewIndex] }} printMode={true} cliente={cliente} />
                     </div>
                   )}
                 </div>
