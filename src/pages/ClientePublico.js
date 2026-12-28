@@ -824,6 +824,27 @@ const injectStyles = () => {
     .pub-hero-marco .hero-img-caja::after { content:''; position:absolute; top:0; bottom:0; left:-60%; width:42%; z-index:2; pointer-events:none;
       background:linear-gradient(100deg,transparent,rgba(255,255,255,.30),transparent); transform:skewX(-18deg); animation:fotoDestello 6s ease-in-out 1.3s infinite; }
     @keyframes fotoDestello { 0% { left:-60%; } 26% { left:135%; } 100% { left:135%; } }
+    /* Anuncio de que se acerca el sorteo: vibra cada tanto, late y lo cruza un destello */
+    .anuncio-sorteo { grid-column:1 / -1; position:relative; overflow:hidden; color:#fff; text-align:center; padding:15px 12px; flex-shrink:0; }
+    .anuncio-sorteo.semana { background:linear-gradient(135deg,#5b21b6,#a855f7); --brillo:#c084fc; }
+    .anuncio-sorteo.manana { background:linear-gradient(135deg,#c2410c,#f97316); --brillo:#fdba74; }
+    .anuncio-sorteo.hoy { background:linear-gradient(135deg,#b91c1c,#ff3d3d); --brillo:#ffd166; }
+    .anuncio-sorteo { animation:anuncioLuz 1.4s ease-in-out infinite; }
+    .anuncio-sorteo::before { content:''; position:absolute; top:0; bottom:0; left:-60%; width:38%; pointer-events:none;
+      background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent); transform:skewX(-18deg); animation:sigDestello 2.6s ease-in-out infinite; }
+    .anuncio-vibra { position:relative; display:flex; align-items:center; justify-content:center; gap:14px; animation:anuncioVibra 2.4s linear infinite; }
+    .anuncio-sorteo.hoy .anuncio-vibra { animation-duration:1.5s; }
+    .anuncio-vibra i { font-style:normal; font-size:1.9rem; line-height:1; flex-shrink:0; }
+    .anuncio-vibra b { display:block; font-size:clamp(1.45rem,6.6vw,2.3rem); font-weight:900; line-height:1.08; letter-spacing:.3px; text-transform:uppercase; text-shadow:0 2px 10px rgba(0,0,0,.35); }
+    .anuncio-vibra small { display:block; margin-top:4px; font-size:.95rem; font-weight:800; }
+    .rifa-card-anuncio .anuncio-vibra b { font-size:clamp(1.25rem,5.6vw,1.45rem); }
+    .rifa-card-anuncio .anuncio-vibra i { font-size:1.5rem; }
+    @keyframes anuncioLuz { 0%,100% { box-shadow:inset 0 0 0 0 transparent; } 50% { box-shadow:inset 0 0 26px 3px var(--brillo); } }
+    @keyframes anuncioVibra { 0%,34%,100% { transform:none; } 4%,12%,20%,28% { transform:translateX(-4px) rotate(-1.6deg); } 8%,16%,24% { transform:translateX(4px) rotate(1.6deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .anuncio-sorteo, .anuncio-vibra { animation:none !important; }
+      .anuncio-sorteo::before { display:none; }
+    }
     /* Aviso de urgencia sobre la foto */
     .hero-urgente { position:absolute; top:14px; left:14px; z-index:4; pointer-events:none; color:#fff; font-weight:800; font-size:.8rem; letter-spacing:.3px;
       padding:8px 15px; border-radius:40px; background:linear-gradient(135deg,#ff3d3d,${NARANJA}); box-shadow:0 8px 22px rgba(255,61,61,.45);
@@ -1157,6 +1178,32 @@ const SuerteParaTodos = ({ oscuro = false }) => (
   </div>
 );
 
+/* Anuncio grande cuando se acerca el sorteo: «Juega el lunes» (de 7 a 2 días antes),
+   «Juega mañana» y «Juega hoy», por día de calendario en hora de Venezuela.
+   Se quita solo a la hora del sorteo (las tarjetas se redibujan cada segundo con la cuenta regresiva) */
+function AnuncioSorteo({ rifa }) {
+  const dia = parseFecha(rifa.fecha_sorteo);
+  if (!dia) return null;
+  const faltan = Math.round((dia - parseFecha(hoyCaracas())) / 86400000);
+  const momento = rifa.hora_sorteo ? parseSorteo(rifa) : null;
+  if (faltan < 0 || faltan > 7 || (momento && momento <= new Date())) return null;
+  const [h, m] = String(rifa.hora_sorteo || '').split(':');
+  const hora = rifa.hora_sorteo ? `${((Number(h) + 11) % 12) + 1}:${m} ${Number(h) < 12 ? 'AM' : 'PM'}` : '';
+  const enFecha = (op) => dia.toLocaleDateString('es-CO', { ...op, timeZone: TZ_NEGOCIO });
+  const [tipo, icono, titulo, sub] = faltan === 0 ? ['hoy', '🚨', '¡Juega hoy!', hora && `Hoy a las ${hora}`]
+    : faltan === 1 ? ['manana', '⏰', '¡Juega mañana!', hora && `Mañana a las ${hora}`]
+    : ['semana', '📅', `¡Juega el ${enFecha({ weekday:'long' })}!`, `Faltan ${faltan} días · ${enFecha({ day:'numeric', month:'long' })}`];
+  return (
+    <aside className={`anuncio-sorteo ${tipo}`}>
+      <div className="anuncio-vibra">
+        <i aria-hidden="true">{icono}</i>
+        <div><b>{titulo}</b>{sub && <small>{sub}</small>}</div>
+        <i aria-hidden="true">{icono}</i>
+      </div>
+    </aside>
+  );
+}
+
 function HeroRifaPrincipal({ rifa, onVerNumeros, abierta = false, refreshKey = 0 }) {
   const fmt = fmtDe(rifa);
   const cd = useCountdown(rifa.datetime_sorteo || rifa.fecha_sorteo);
@@ -1175,11 +1222,10 @@ function HeroRifaPrincipal({ rifa, onVerNumeros, abierta = false, refreshKey = 0
   ];
 
   return (
-    <div style={{ borderRadius:28, overflow:'hidden', boxShadow:'0 24px 64px rgba(0,0,0,.18)', display:'grid', gridTemplateColumns:'1fr 1fr', minHeight:520, background:DARK }} className="hero-feat-card">
+    <div style={{ borderRadius:28, overflow:'hidden', boxShadow:'0 24px 64px rgba(0,0,0,.18)', display:'grid', gridTemplateColumns:'1fr 1fr', gridTemplateRows:'auto 1fr', minHeight:520, background:DARK }} className="hero-feat-card">
+      <AnuncioSorteo rifa={rifa} />
       <div className={`hero-img-caja${tieneImagen ? ' con-imagen' : ''}${gal.fotos.length > 1 ? ' galeria' : ''}`} {...gal.gestos} style={{ position:'relative', overflow:'hidden', height:'100%', minHeight:520, background:'#0d1e1e' }}>
-        {!rifa.cerrada && !cd.expired && (progreso.pct >= 90 || cd.dias < 3) && (
-          <div className="hero-urgente">{progreso.pct >= 90 ? '🔥 ¡Últimos números!' : '⏰ ¡Se juega pronto!'}</div>
-        )}
+        {!rifa.cerrada && !cd.expired && progreso.pct >= 90 && <div className="hero-urgente">🔥 ¡Últimos números!</div>}
         {tieneImagen ? (
           <>
             {/* Fondo borroso por si quedan franjas (efecto cinema) */}
@@ -1316,7 +1362,7 @@ function HeroRifaPrincipal({ rifa, onVerNumeros, abierta = false, refreshKey = 0
           )}
         </div>
       </div>
-      <style>{`@media (max-width: 640px) { .hero-feat-card { grid-template-columns:1fr !important; } .hero-feat-card > div:first-child { min-height:260px !important; } }`}</style>
+      <style>{`@media (max-width: 640px) { .hero-feat-card { grid-template-columns:1fr !important; } .hero-feat-card > .hero-img-caja { min-height:260px !important; } }`}</style>
     </div>
   );
 }
@@ -3100,6 +3146,7 @@ function RifaCard({ rifa, onSeleccionar, abierta = false, refreshKey = 0 }) {
       onMouseEnter={e => { e.currentTarget.style.transform='translateY(-6px)'; e.currentTarget.style.boxShadow=`0 16px 48px rgba(10,180,180,.15)`; }}
       onMouseLeave={e => { e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow='0 4px 24px rgba(10,100,100,.08)'; }}>
 
+      <div className="rifa-card-anuncio"><AnuncioSorteo rifa={rifa} /></div>
       <div className={`rifa-card-img-caja${tieneImagen ? ' con-imagen' : ''}${gal.fotos.length > 1 ? ' galeria' : ''}`} {...gal.gestos} style={{ position:'relative', height:220, overflow:'hidden', background:`linear-gradient(135deg,${TURQ}22,${TURQ2}33)` }}>
         {tieneImagen ? (
           <>
