@@ -83,7 +83,7 @@ export function extraerDesign(plantilla) {
 }
 
 /**
- * Genera la imagen PNG (dataURL) del ticket usando TicketEditable
+ * Genera la imagen JPG (dataURL) del ticket usando TicketEditable
  * con printMode=true, respetando la plantilla del dueño.
  *
  * @param {object} opts
@@ -93,7 +93,7 @@ export function extraerDesign(plantilla) {
  * @param {object} [opts.designOverride] — design completo para usar directo (omite resolución)
  * @param {object} [opts.cliente] — { nombre, telefono } para llenar la colilla
  * @param {number} [opts.scale=3] — calidad de captura (1-4)
- * @returns {Promise<string|null>} dataURL PNG o null si falla
+ * @returns {Promise<string|null>} dataURL JPG o null si falla
  */
 export async function generarImagenTicketTemplate({
   rifa,
@@ -167,7 +167,8 @@ export async function generarImagenTicketTemplate({
       logging: false,
     });
 
-    return canvas.toDataURL('image/png');
+    // JPG: pesa mucho menos que el PNG (~4 MB), que con mala señal no alcanzaba a subir
+    return canvas.toDataURL('image/jpeg', 0.92);
   } catch (err) {
     console.error('[ticketImageHelper] Error generando imagen:', err);
     return null;

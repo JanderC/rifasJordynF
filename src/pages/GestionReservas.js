@@ -8,8 +8,8 @@ import TicketEditable from '../components/TicketEditable';
 import {
   resolverPlantillaParaRifa,
   extraerDesign,
-  generarImagenTicketTemplate,
 } from '../utils/ticketImageHelper';
+import { fotosDeTickets } from '../utils/ticketsReserva';
 import { DEFAULT_DESIGN } from '../components/Ticket';
 import { fmtFecha, fmtTimestamp } from '../utils/dates';
 import { useAuth } from '../context/AuthContext';
@@ -78,8 +78,8 @@ function EnvioTicketChip({ r, onCambio }) {
   );
 }
 
-/* ─── Construir mensaje WhatsApp — ahora acepta urlsTicket ─── */
-function buildTicketMsg(r, nota, tasas = {}, urlsTicket = []) {
+/* ─── Construir mensaje WhatsApp (enlaces: [{ numero, url }]) ─── */
+function buildTicketMsg(r, nota, tasas = {}, enlaces = []) {
   const id     = r.id?.slice(0,8).toUpperCase() || '-------';
   const numeros= Array.isArray(r._numeros) ? r._numeros : [r.numero];
   const numStr = numeros.map(n => `*${n}*`).join(' · ');
@@ -88,9 +88,9 @@ function buildTicketMsg(r, nota, tasas = {}, urlsTicket = []) {
   const totalUSD = equivalente(total, r.moneda, tasaPara(r.moneda, tasas));
 
   // Si hay URLs de Cloudinary, las agrega al mensaje
-  const lineasTicket = urlsTicket.length > 0
-    ? `\n🔗 ${urlsTicket.length === 1 ? 'Tu ticket' : 'Tus tickets'}:\n` +
-      urlsTicket.map((u, i) => `  🎟 #${numeros[i] ?? i+1}: ${u}`).join('\n') + '\n'
+  const lineasTicket = enlaces.length > 0
+    ? `\n🔗 ${enlaces.length === 1 ? 'Tu ticket' : 'Tus tickets'}:\n` +
+      enlaces.map(e => `  🎟 #${e.numero}: ${e.url}`).join('\n') + '\n'
     : '';
 
   return (
@@ -117,32 +117,6 @@ const abrirWA = (telefono, texto) => {
     : `https://wa.me/?text=${encodeURIComponent(texto)}`;
   window.open(url, '_blank');
 };
-
-/* ════════════════════════════════════════════════════════════
-   NUEVO — Sube dataURL a Cloudinary vía backend.
-   Endpoint: POST /api/upload/ticket
-   Devuelve la URL pública o null si falla silenciosamente.
-════════════════════════════════════════════════════════════ */
-async function subirTicketACloudinary(dataUrl, nombreArchivo) {
-  try {
-    const blob = await (await fetch(dataUrl)).blob();
-    const fd   = new FormData();
-    fd.append('ticket', blob, nombreArchivo);
-
-    const token = localStorage.getItem('jordyn_token');
-    const res   = await fetch(`${API_BASE}/api/upload/ticket`, {
-      method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: fd,
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    return data.url || null;
-  } catch (e) {
-    console.warn('[Cloudinary] No se pudo subir ticket:', e.message);
-    return null;
-  }
-}
 
 /* ════════════════════════════════════════════════════════════
    COMPROBANTE PAGINADO
@@ -363,6 +337,10 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
   const [subiendoTicket,   setSubiendoTicket]   = useState(false);
   const [enviandoBaileys,  setEnviandoBaileys]  = useState(false);
   const [baileysStatus,    setBaileysStatus]    = useState(null); // 'ok' | 'error' | null
+  const [progreso,         setProgreso]         = useState('');   // «2 de 3» mientras se preparan las fotos
+  const [porCompartir,     setPorCompartir]     = useState(null); // { archivos, msg } listos, falta el toque
+  const fotosListas = React.useRef({});      // fotos ya subidas: un reintento solo hace las que faltan
+  const fallosFotos = React.useRef(0);
 
   const est       = EST[reserva.estado] || EST.pendiente;
   const pendiente = reserva.estado === 'pendiente';
@@ -404,6 +382,25 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
     return () => window.removeEventListener('keydown', fn);
   }, [onClose, mostrandoPreview]);
 
+  // Lo que ya se subió en esta ventana, con su número
+  const enlacesListos = () => todosNumeros.map(n => fotosListas.current[n]).filter(f => f?.url);
+
+  const prepararFotos = async () => {
+    const rifa = rifaCompleta || {
+      id: reserva.rifa_id, nombre: reserva.rifa_nombre, premio: reserva.premio,
+      precio: reserva.precio, moneda: reserva.moneda, fecha_sorteo: reserva.fecha_sorteo,
+      loteria_ref: reserva.loteria_ref, hora_sorteo: reserva.hora_sorteo,
+    };
+    try {
+      const r = await fotosDeTickets({
+        rifa, plantilla, cliente, numeros: todosNumeros, referencia: reserva.id?.slice(0,8), listas: fotosListas.current,
+        onProgreso: (i, total) => setProgreso(total > 1 ? `${i} de ${total}` : ''),
+      });
+      if (!r.faltan.length) setUrlsTicket(r.fotos.map(f => f.url));
+      return r;
+    } finally { setProgreso(''); }
+  };
+
   const handleAprobarPrevio = () => { setPreviewIndex(0); setMostrandoPreview(true); };
 
   const handleAccion = async (estado) => {
@@ -425,29 +422,23 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
     setEnviandoBaileys(true);
     setBaileysStatus(null);
     try {
-      // 1. Generar imágenes de tickets
-      const rifaPara = rifaCompleta || {
-        id: reserva.rifa_id, nombre: reserva.rifa_nombre, premio: reserva.premio,
-        precio: reserva.precio, moneda: reserva.moneda, fecha_sorteo: reserva.fecha_sorteo,
-        loteria_ref: reserva.loteria_ref, hora_sorteo: reserva.hora_sorteo,
-      };
-      const ticketsBase64 = [];
-      const urlsCloud     = [];
-      const ticketsPorNumero = [];   // [{ numero, url }] — cada foto con su número
-
-      for (const num of todosNumeros) {
-        const imgDataUrl = await generarImagenTicketTemplate({ rifa: rifaPara, numero: num, plantilla, cliente });
-        if (imgDataUrl) {
-          ticketsBase64.push(imgDataUrl);
-          const urlPublica = await subirTicketACloudinary(imgDataUrl, `ticket-${reserva.id?.slice(0,8)}-${num}.png`);
-          if (urlPublica) { urlsCloud.push(urlPublica); ticketsPorNumero.push({ numero: num, url: urlPublica }); }
+      // 1. Fotos de los tickets. Si falta alguna no se aprueba: el cliente recibiría el envío incompleto.
+      const { fotos, faltan } = await prepararFotos();
+      if (faltan.length) {
+        fallosFotos.current += 1;
+        const cuales = `${faltan.length > 1 ? 'las fotos de los tickets' : 'la foto del ticket'} ${faltan.join(', ')}`;
+        const seguir = fallosFotos.current > 1 && window.confirm(
+          `Sigue sin subir ${cuales}.\n\n¿Aprobar igual? Al cliente le llega ese número solo en texto, sin foto.`);
+        if (!seguir) {
+          toast.error(`No se pudo subir ${cuales}. No se aprobó ni se envió nada: revisa la señal y vuelve a tocar «Confirmar y enviar ticket».`, { autoClose: 10000 });
+          return;
         }
       }
-
-      if (urlsCloud.length > 0) setUrlsTicket(urlsCloud);
+      const ticketsPorNumero = fotos.filter(f => f.url).map(({ numero, url }) => ({ numero, url }));
+      const urlsCloud        = ticketsPorNumero.map(t => t.url);
 
       // 2. Construir mensaje de confirmación
-      const msg = buildTicketMsg({ ...reserva, _numeros: todosNumeros }, nota, tasas, urlsCloud);
+      const msg = buildTicketMsg({ ...reserva, _numeros: todosNumeros }, nota, tasas, ticketsPorNumero);
 
       // 3. Llamar al endpoint de Baileys que aprueba en BD y envía WA
       const token = localStorage.getItem('jordyn_token');
@@ -475,7 +466,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
           toast.warn(`✅ Aprobada. Baileys no disponible — abriendo WhatsApp Web para envío manual...`, { autoClose: 4000 });
           if (reserva.telefono) {
             // Construir el mensaje con las URLs de ticket si las hay
-            const msgFallback = buildTicketMsg({ ...reserva, _numeros: todosNumeros }, nota, tasas, urlsCloud);
+            const msgFallback = buildTicketMsg({ ...reserva, _numeros: todosNumeros }, nota, tasas, ticketsPorNumero);
             // Pequeño delay para que el toast sea visible antes de abrir la ventana
             setTimeout(() => abrirWA(reserva.telefono, msgFallback), 1200);
           }
@@ -495,7 +486,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
       // no desde el bot, y no arriesga la cuenta de Baileys.
       if (reserva.telefono) {
         toast.warn('⚠️ Baileys no disponible — abriendo WhatsApp Web para envío manual desde tu dispositivo...', { autoClose: 5000 });
-        const msgFallback = buildTicketMsg({ ...reserva, _numeros: todosNumeros }, nota, tasas, urlsTicket);
+        const msgFallback = buildTicketMsg({ ...reserva, _numeros: todosNumeros }, nota, tasas, enlacesListos());
         setTimeout(() => abrirWA(reserva.telefono, msgFallback), 1500);
       } else {
         toast.error(`Error al confirmar con Baileys: ${baileysErr.message}. El cliente no tiene teléfono registrado.`);
@@ -505,88 +496,65 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
     }
   };
 
-  /* ── NUEVO: Generar imágenes y subirlas a Cloudinary sin enviar WA ── */
+  /* ── Generar las fotos y sus enlaces sin enviar WA ── */
   const generarYSubirTickets = async () => {
-    const rifaPara = rifaCompleta || {
-      id:reserva.rifa_id, nombre:reserva.rifa_nombre, premio:reserva.premio,
-      precio:reserva.precio, moneda: reserva.moneda, fecha_sorteo:reserva.fecha_sorteo,
-      loteria_ref:reserva.loteria_ref, hora_sorteo:reserva.hora_sorteo,
-    };
     setSubiendoTicket(true);
-    const urls = [];
-    for (let i = 0; i < todosNumeros.length; i++) {
-      const num = todosNumeros[i];
-      const imgDataUrl = await generarImagenTicketTemplate({ rifa:rifaPara, numero:num, plantilla, cliente });
-      if (imgDataUrl) {
-        const urlPublica = await subirTicketACloudinary(imgDataUrl, `ticket-${reserva.id?.slice(0,8)}-${num}.png`);
-        if (urlPublica) urls.push(urlPublica);
+    try {
+      const { fotos, faltan } = await prepararFotos();
+      if (faltan.length) toast.error(`No se pudo subir la foto del ticket ${faltan.join(', ')}. Revisa la señal e intenta de nuevo.`);
+      else toast.success(`🔗 ${fotos.length} URL${fotos.length>1?'s':''} de ticket lista${fotos.length>1?'s':''}`);
+    } finally { setSubiendoTicket(false); }
+  };
+
+  /* ── Enviar desde el WhatsApp de quien usa el panel, con las fotos de los tickets ── */
+  // Devuelve true si no hay que hacer nada más
+  const compartir = async ({ archivos, msg }) => {
+    try {
+      await navigator.share({ files:archivos, text:msg, title:`Ticket Rifas Jordyn #${reserva.id?.slice(0,8).toUpperCase()}` });
+      setPorCompartir(null);
+      toast.success('✅ Compartido. El cliente recibirá imagen + texto juntos.');
+      return true;
+    } catch(e) {
+      if (e.name === 'AbortError') return true;      // cerró el menú de compartir
+      if (e.name === 'NotAllowedError') {
+        // El iPhone solo abre el menú justo después de un toque, y preparar las fotos tarda más
+        setPorCompartir({ archivos, msg });
+        toast.info(`${archivos.length > 1 ? `Los ${archivos.length} tickets están listos` : 'El ticket está listo'}: toca «Enviar ahora».`, { autoClose:8000 });
+        return true;
       }
-    }
-    setSubiendoTicket(false);
-    setUrlsTicket(urls);
-    if (urls.length > 0) {
-      toast.success(`🔗 ${urls.length} URL${urls.length>1?'s':''} de ticket lista${urls.length>1?'s':''}`);
-    } else {
-      toast.error('No se pudo generar la URL. Revisa las variables de Cloudinary.');
+      console.warn('share falló, usando fallback:', e);
+      setPorCompartir(null);
+      return false;
     }
   };
 
-  /* ── Enviar WA con imagen del ticket (incluye URLs en el mensaje) ── */
   const enviarWAConTicket = async () => {
+    if (porCompartir) { await compartir(porCompartir); return; }
     if (!reserva.telefono) {
       abrirWA('', buildTicketMsg({ ...reserva, _numeros:todosNumeros }, nota, tasas));
       return;
     }
     setGenerandoWA(true);
     try {
-      const rifaPara = rifaCompleta || {
-        id:reserva.rifa_id, nombre:reserva.rifa_nombre, premio:reserva.premio,
-        precio:reserva.precio, moneda: reserva.moneda, fecha_sorteo:reserva.fecha_sorteo,
-        loteria_ref:reserva.loteria_ref, hora_sorteo:reserva.hora_sorteo,
-      };
-      const archivos  = [];
-      const dataUrls  = [];
-      const urlsCloud = [];
-
-      for (let i = 0; i < todosNumeros.length; i++) {
-        const num        = todosNumeros[i];
-        const imgDataUrl = await generarImagenTicketTemplate({ rifa:rifaPara, numero:num, plantilla, cliente });
-        if (imgDataUrl) {
-          dataUrls.push({ num, url:imgDataUrl });
-          try {
-            const blob = await (await fetch(imgDataUrl)).blob();
-            archivos.push(new File([blob], `ticket-${reserva.id?.slice(0,8)}-${num}.png`, { type:'image/png' }));
-          } catch(e) { console.warn('No se pudo convertir imagen a File:', e); }
-          const urlPublica = await subirTicketACloudinary(imgDataUrl, `ticket-${reserva.id?.slice(0,8)}-${num}.png`);
-          if (urlPublica) urlsCloud.push(urlPublica);
-        }
+      const { fotos } = await prepararFotos();
+      const sinImagen = fotos.filter(f => !f.imagen).map(f => f.numero);
+      if (sinImagen.length) {
+        toast.error(`No se pudo crear la foto del ticket ${sinImagen.join(', ')}. No se envió nada: intenta de nuevo.`, { autoClose:8000 });
+        return;
       }
+      const nombreDe = num => `ticket-${reserva.id?.slice(0,8)}-${num}.jpg`;
+      const archivos = await Promise.all(fotos.map(async f =>
+        new File([await (await fetch(f.imagen)).blob()], nombreDe(f.numero), { type:'image/jpeg' })));
+      const msg = buildTicketMsg({ ...reserva, _numeros:todosNumeros }, nota, tasas, fotos.filter(f => f.url));
 
-      if (urlsCloud.length > 0) setUrlsTicket(urlsCloud);
+      if (navigator.canShare?.({ files:archivos }) && await compartir({ archivos, msg })) return;
 
-      const msg = buildTicketMsg({ ...reserva, _numeros:todosNumeros }, nota, tasas, urlsCloud);
-
-      const puedeCompartirFiles =
-        typeof navigator !== 'undefined' &&
-        navigator.canShare && archivos.length > 0 && navigator.canShare({ files:archivos });
-
-      if (puedeCompartirFiles) {
-        try {
-          await navigator.share({ files:archivos, text:msg, title:`Ticket Rifas Jordyn #${reserva.id?.slice(0,8).toUpperCase()}` });
-          toast.success('✅ Compartido. El cliente recibirá imagen + texto juntos.');
-          return;
-        } catch(e) { if (e.name !== 'AbortError') console.warn('share falló, usando fallback:', e); }
-      }
-
-      for (let i = 0; i < dataUrls.length; i++) {
-        const { num, url } = dataUrls[i];
+      for (let i = 0; i < fotos.length; i++) {
         const a = document.createElement('a');
-        a.href = url; a.download = `ticket-${reserva.id?.slice(0,8)}-${num}.png`; a.click();
-        if (i < dataUrls.length-1) await new Promise(r => setTimeout(r, 300));
+        a.href = fotos[i].imagen; a.download = nombreDe(fotos[i].numero); a.click();
+        if (i < fotos.length-1) await new Promise(r => setTimeout(r, 300));
       }
-      if (dataUrls.length > 0) {
-        toast.info(`📸 ${dataUrls.length} ticket${dataUrls.length>1?'s':''} descargado${dataUrls.length>1?'s':''} — adjúnta${dataUrls.length>1?'los':'lo'} en WhatsApp`, { autoClose:6000 });
-      }
+      toast.info(`📸 ${fotos.length} ticket${fotos.length>1?'s':''} descargado${fotos.length>1?'s':''} — adjúnta${fotos.length>1?'los':'lo'} en WhatsApp`, { autoClose:6000 });
       abrirWA(reserva.telefono, msg);
     } catch(e) {
       console.error('Error enviando WA con ticket:', e);
@@ -595,7 +563,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
   };
 
   const copiarTexto = async () => {
-    await navigator.clipboard.writeText(buildTicketMsg({ ...reserva, _numeros:todosNumeros }, nota, tasas, urlsTicket));
+    await navigator.clipboard.writeText(buildTicketMsg({ ...reserva, _numeros:todosNumeros }, nota, tasas, enlacesListos()));
     toast.success('Texto del ticket copiado 📋');
   };
 
@@ -753,8 +721,10 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
                   title="Reenviar ticket abriendo WhatsApp Web — el mensaje se envía DESDE TU DISPOSITIVO (tablet/teléfono), no desde Baileys"
                   style={{ background:'linear-gradient(135deg,#25d366,#128c7e)', border:'none', color:'#fff', borderRadius:9, padding:'9px 16px', cursor:'pointer', fontSize:'.82rem', fontWeight:700, display:'flex', alignItems:'center', gap:6 }}>
                   {generandoWA
-                    ? <><span className="jd-spinner" style={{ width:13, height:13, borderWidth:2 }}></span> Generando...</>
-                    : <><WaIcon size={15}/> Enviar desde mi WA</>}
+                    ? <><span className="jd-spinner" style={{ width:13, height:13, borderWidth:2 }}></span> Preparando {progreso || '…'}</>
+                    : porCompartir
+                      ? <><WaIcon size={15}/> Enviar ahora{porCompartir.archivos.length > 1 ? ` (${porCompartir.archivos.length} tickets)` : ''}</>
+                      : <><WaIcon size={15}/> Enviar desde mi WA</>}
                 </button>
               )}
               {baileysStatus === 'ok' && (
@@ -845,7 +815,7 @@ function ModalReserva({ reserva: inicial, hermanas = [], onClose, onAccion, savi
                   {saving
                     ? <><span className="jd-spinner" style={{ width:13, height:13, borderWidth:2 }}></span> Aprobando…</>
                     : enviandoBaileys
-                      ? <><span className="jd-spinner" style={{ width:13, height:13, borderWidth:2 }}></span> Enviando ticket…</>
+                      ? <><span className="jd-spinner" style={{ width:13, height:13, borderWidth:2 }}></span> {progreso ? `Preparando ${progreso}…` : 'Enviando ticket…'}</>
                       : generandoWA
                         ? <><span className="jd-spinner" style={{ width:13, height:13, borderWidth:2 }}></span> Generando ticket…</>
                         : <><i className="bi bi-send-fill me-1"></i> Confirmar y enviar ticket</>}
