@@ -1853,7 +1853,7 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
                     {apartado ? (<>
                       Quedó guardado a tu nombre.{' '}
                       <strong style={{ color:TURQ_DK }}>Tienes hasta el {apartado.pago_hasta_texto} para pagar {fmt(totalReal)}.</strong>{' '}
-                      Te lo recordaremos por WhatsApp; si no pagas a tiempo se libera.{' '}
+                      Si no pagas a tiempo se libera.{' '}
                       Cuando pagues, tu ticket te llega por WhatsApp.
                     </>) : (<>
                     Su compra fue realizada con éxito.{' '}
@@ -1951,7 +1951,6 @@ const copUsdBs = tasasHoy?.copUsdBs ?? copUsd;
               <ol className="ventana-pasos">
                 <li><span>{varios ? <>Tus números <b>{numeros.join(', ')}</b> quedan guardados</> : <>Tu número <b>{numeros[0]}</b> queda guardado</>} a tu nombre, sin pagar todavía.</span></li>
                 <li><span>Tienes hasta el <b>{rifa.pago_hasta_texto || 'día del sorteo'}</b> para pagar <b>{fmt(totalReal)}</b>.</span></li>
-                <li><span>Te llegarán <b>recordatorios por WhatsApp</b> al {form.codPais} {form.telefono}.</span></li>
                 <li><span>Para pagar, entra a esta página, toca <b>«Apartados»</b> y sube tu comprobante. Al verificarlo te llega tu ticket.</span></li>
               </ol>
               <div className="ventana-ojo">⚠️ Si no pagas a tiempo, {varios ? 'tus números se liberan' : 'tu número se libera'} y otra persona {varios ? 'los' : 'lo'} puede comprar.</div>
